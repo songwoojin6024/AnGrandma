@@ -19,7 +19,7 @@ using UnityEngine.UI;
 [RequireComponent(typeof(NavMeshAgent))]
 public class GrandmaAI : MonoBehaviour
 {
-    public enum State { Sleeping, Patrolling, Returning, Waking, Chasing, Searching, Attacking }
+    public enum State { Sleeping, Patrolling, Returning, Waking, Chasing, Searching, Attacking, CheckingSpot }
     public static GrandmaAI Instance { get; private set; }
 
     [Header("참조 (Setup Grandma AI 메뉴가 자동으로 채움)")]
@@ -31,6 +31,10 @@ public class GrandmaAI : MonoBehaviour
     public float standDuration = 2.5f;
     public float roarDuration = 3f;
     public float attackDuration = 1.6f;
+    [Tooltip("무릎 꿇는 동작 길이 (Add Kneel Animation 메뉴가 채움). 0 이면 침대도 그냥 서서 확인")]
+    public float kneelDuration = 0f;
+    [Tooltip("침대 밑을 들여다보는 시간 (무릎 꿇은 뒤)")]
+    public float bedLookTime = 1.2f;
 
     [Header("잠 / 순찰")]
     public Vector2 sleepTimeRange = new Vector2(25f, 50f);
@@ -53,6 +57,14 @@ public class GrandmaAI : MonoBehaviour
     public float sleepHearing = 0.5f;
     public float viewDistance = 12f;
     public float viewAngle = 55f;
+    [Tooltip("화나기 전: 이 시간(초) 이상 계속 뛰면 집 어디서든 들킴")]
+    public float runAlertTime = 2f;
+
+    [Header("숨는 곳 수색 (화난 상태)")]
+    [Tooltip("수색 중 한 지점에 도착할 때마다 근처 장롱/침대를 열어볼 확률")]
+    [Range(0f, 1f)] public float hideCheckChance = 0.5f;
+    public float hideCheckRadius = 7f;
+    public float hideCheckTime = 1.6f;
 
     public State Current { get; private set; } = State.Waking;   // Start 에서 잠들기 전까지는 아무것도 안 함
     public bool IsAngry { get; private set; }
@@ -94,12 +106,29 @@ public class GrandmaAI : MonoBehaviour
 
     void LateUpdate()
     {
+        LateUpdateRunTimes();
         if (eyeLight.enabled && head != null)
             eyeLight.transform.position = head.position + transform.forward * 0.45f + Vector3.down * 0.1f;
     }
 
+    bool wasFrozen;
+
     void Update()
     {
+        // 플레이어가 장롱/침대에 들어가고 나오는 연출 중에는 할머니도 그 자리에 멈춤
+        if (HidingSpot.AnyBusy)
+        {
+            if (!wasFrozen) { wasFrozen = true; anim.speed = 0f; }
+            if (agent.enabled) agent.isStopped = true;
+            return;
+        }
+        if (wasFrozen)
+        {
+            wasFrozen = false;
+            anim.speed = 1f;
+            if (agent.enabled) agent.isStopped = Current == State.Attacking || (Current == State.CheckingSpot && checkArrived);
+        }
+
         switch (Current)
         {
             case State.Sleeping:   UpdateSleeping(); break;
@@ -107,6 +136,7 @@ public class GrandmaAI : MonoBehaviour
             case State.Returning:  UpdateReturning(); break;
             case State.Chasing:    UpdateChasing(); break;
             case State.Searching:  UpdateSearching(); break;
+            case State.CheckingSpot: UpdateCheckingSpot(); break;
         }
         if (agent.enabled) anim.SetFloat(SpeedHash, agent.velocity.magnitude, 0.1f, Time.deltaTime);
         OpenDoorsAhead();
@@ -120,6 +150,7 @@ public class GrandmaAI : MonoBehaviour
         anim.CrossFadeInFixedTime("Sitting", 0.6f);
         timer = Random.Range(sleepTimeRange.x, sleepTimeRange.y);
         SnapToSeat();
+        CloseOpenedHomeDoors();
     }
 
     void UpdateSleeping()
@@ -132,9 +163,10 @@ public class GrandmaAI : MonoBehaviour
 
     void BeginPatrol()
     {
+        FindHomeDoors();
         Current = State.Patrolling;
         patrolQueue.Clear();
-        for (int i = 0; i < patrolPointCount; i++) patrolQueue.Enqueue(RandomHousePoint());
+        for (int i = 0; i < patrolPointCount; i++) patrolQueue.Enqueue(RandomHousePoint(avoidClosedDoors: true));
         agent.speed = calmSpeed;
         NextPatrolPoint();
     }
@@ -180,8 +212,99 @@ public class GrandmaAI : MonoBehaviour
         if (DetectPlayer(1f, true, out Vector3 pos)) { lastKnown = pos; Current = State.Chasing; return; }
         timer -= Time.deltaTime;
         if (!agent.pathPending && agent.remainingDistance < 0.5f)
+        {
+            // 도착할 때마다 일정 확률로 근처 장롱 / 침대 밑 확인
+            if (Random.value < hideCheckChance)
+            {
+                var spot = HidingSpot.PickNear(transform.position, hideCheckRadius, lastCheckedSpot);
+                if (spot != null) { BeginCheck(spot); return; }
+            }
+            // 처음 searchTime 초: 마지막으로 본 곳 주변 4m. 그 뒤: 화난 채로 집 전체를 돌아다님 (다시 보면 추격)
             agent.SetDestination(timer > 0 ? RandomPointNear(lastKnown, 4f) : RandomHousePoint());
-        if (timer <= 0f) timer = searchTime;   // 화난 상태로 계속 집 안을 뒤짐
+        }
+    }
+
+    // ------------------------------------------------------------------ 숨는 곳 확인
+    HidingSpot checkSpot, lastCheckedSpot;
+    bool checkArrived;
+    float checkTimer, lastSeenTime = -99f;
+
+    void BeginCheck(HidingSpot spot)
+    {
+        checkSpot = spot;
+        checkArrived = false;
+        Current = State.CheckingSpot;
+        agent.isStopped = false;
+        agent.speed = searchSpeed;
+        agent.SetDestination(spot.SearchPosition);
+    }
+
+    float checkElapsed;
+    bool kneeling, gettingUp;
+
+    void UpdateCheckingSpot()
+    {
+        if (DetectPlayer(1f, true, out Vector3 pos)) { EndCheck(); lastKnown = pos; Current = State.Chasing; return; }
+        bool bed = checkSpot.kind == HidingSpot.Kind.UnderBed && kneelDuration > 0f;
+        if (!checkArrived)
+        {
+            if (agent.pathPending || agent.remainingDistance > 0.4f) return;
+            checkArrived = true;
+            agent.isStopped = true;
+            checkElapsed = 0f;
+            gettingUp = false;
+            if (bed) { anim.CrossFadeInFixedTime("Kneel", 0.2f); kneeling = true; }   // 침대: 무릎 꿇고 밑을 봄
+            else checkSpot.OpenForSearch();                                             // 장롱: 문 열기
+        }
+        Vector3 look = Vector3.ProjectOnPlane(checkSpot.Center - transform.position, Vector3.up);
+        if (look.sqrMagnitude > 0.01f)
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look), Time.deltaTime * 6f);
+        checkElapsed += Time.deltaTime;
+
+        // 확인 시점 / 전체 시간 (침대는 무릎 꿇는 동작 → 잠깐 보기 → 일어나기)
+        float catchAt = bed ? kneelDuration + 0.3f : Mathf.Max(0.9f, hideCheckTime * 0.5f);   // 장롱: 문이 다 열린 뒤 잡기
+        float getUpAt = bed ? kneelDuration + bedLookTime : float.MaxValue;
+        float total = bed ? getUpAt + kneelDuration * 0.8f : hideCheckTime;
+
+        if (checkElapsed >= catchAt && checkSpot.Occupant != null)
+        {
+            // 찾았다!
+            checkSpot.ExitImmediate();
+            kneeling = false;
+            EndCheck();
+            Current = State.Attacking;
+            anim.CrossFadeInFixedTime("Attack", 0.1f);
+            Caught();
+            return;
+        }
+        if (bed && !gettingUp && checkElapsed >= getUpAt)
+        {
+            gettingUp = true;
+            anim.CrossFade("KneelUp", 0.1f, 0, 1f);   // 무릎 꿇기를 거꾸로 재생 = 일어나기
+        }
+        if (checkElapsed >= total)
+        {
+            EndCheck();
+            Current = State.Searching;
+            agent.SetDestination(RandomPointNear(transform.position, 4f));
+        }
+    }
+
+    void EndCheck()
+    {
+        if (kneeling) { kneeling = false; anim.CrossFadeInFixedTime("Locomotion", 0.25f); }
+        if (checkSpot != null) checkSpot.CloseAfterSearch();
+        lastCheckedSpot = checkSpot;
+        checkSpot = null;
+        agent.isStopped = false;
+    }
+
+    /// <summary>플레이어가 숨었을 때 HidingSpot 이 호출. 숨는 걸 봤으면 바로 거기로 감</summary>
+    public void OnPlayerHid(HidingSpot spot)
+    {
+        if (IsAngry && agent.enabled && Time.time - lastSeenTime < 0.6f &&
+            (Current == State.Chasing || Current == State.Searching || Current == State.CheckingSpot))
+            BeginCheck(spot);
     }
 
     // ------------------------------------------------------------------ 발각 / 컷신
@@ -361,6 +484,7 @@ public class GrandmaAI : MonoBehaviour
         Vector3 eye = head != null ? head.position : transform.position + Vector3.up * 1.4f;
         foreach (var p in FindObjectsByType<FirstPersonController>(FindObjectsSortMode.None))
         {
+            if (HidingSpot.IsHidden(p)) continue;   // 숨어 있으면 안 보이고 안 들림
             Vector3 target = p.cameraRoot != null ? p.cameraRoot.position : p.transform.position + Vector3.up;
             float dist = Vector3.Distance(eye, target);
             bool clear = HasLineOfSight(eye, target, p.transform);
@@ -369,18 +493,45 @@ public class GrandmaAI : MonoBehaviour
             if (canSee && dist < viewDistance * (chasing ? 1.5f : 1f) && clear)
             {
                 float ang = Vector3.Angle(transform.forward, target - eye);
-                if (ang < viewAngle || chasing) { pos = p.transform.position; return true; }
+                if (ang < viewAngle || chasing) { pos = p.transform.position; lastSeenTime = Time.time; return true; }
             }
 
             // 발소리
-            if (p.CurrentSpeed > 0.05f)
+            if (p.enabled && p.CurrentSpeed > 0.05f)
             {
-                float noise = p.IsRunning ? runNoise : p.CurrentSpeed <= p.slowSpeed + 0.01f ? slowNoise : walkNoise;
+                // 화나기 전: 2초 이상 계속 뛰면 집 안 어디서든 들킴. 그 전엔 걷는 소리만큼만 들림
+                bool calmRun = p.IsRunning && !IsAngry;
+                if (calmRun && RunTime(p) >= runAlertTime) { pos = p.transform.position; return true; }
+
+                bool slow = p.CurrentSpeed <= p.slowSpeed + 0.01f;
+                float noise = calmRun ? walkNoise : p.IsRunning ? runNoise : slow ? slowNoise : walkNoise;
+                float scale = slow ? hearingScale : 1f;   // 자고 있을 때 줄어드는 건 살금살금만
                 if (!clear) noise *= wallDamping;
-                if (dist < noise * hearingScale) { pos = p.transform.position; return true; }
+                if (dist < noise * scale) { pos = p.transform.position; return true; }
             }
         }
         return false;
+    }
+
+    // 플레이어별로 계속 뛴 시간 (멈추면 0)
+    readonly Dictionary<FirstPersonController, float> runTimes = new Dictionary<FirstPersonController, float>();
+    readonly Dictionary<FirstPersonController, int> runFrames = new Dictionary<FirstPersonController, int>();
+    float RunTime(FirstPersonController p)
+    {
+        runTimes.TryGetValue(p, out float t);
+        if (!runFrames.TryGetValue(p, out int f) || f != Time.frameCount)   // 한 프레임에 한 번만 더함
+        {
+            runFrames[p] = Time.frameCount;
+            t += Time.deltaTime;
+            runTimes[p] = t;
+        }
+        return t;
+    }
+
+    void LateUpdateRunTimes()
+    {
+        foreach (var p in FindObjectsByType<FirstPersonController>(FindObjectsSortMode.None))
+            if (!p.enabled || !p.IsRunning || p.CurrentSpeed < 0.05f) runTimes[p] = 0f;
     }
 
     bool HasLineOfSight(Vector3 from, Vector3 to, Transform player)
@@ -435,15 +586,17 @@ public class GrandmaAI : MonoBehaviour
         return NavMesh.SamplePosition(p, out NavMeshHit hit, 1.5f, NavMesh.AllAreas) ? hit.position : p;
     }
 
-    Vector3 RandomHousePoint()
+    Vector3 RandomHousePoint(bool avoidClosedDoors = false)
     {
-        for (int i = 0; i < 20; i++)
+        for (int i = 0; i < 30; i++)
         {
             Vector3 p = NavMeshBaker.HouseBounds.center + new Vector3(
                 Random.Range(-1f, 1f) * NavMeshBaker.HouseBounds.extents.x, 0,
                 Random.Range(-1f, 1f) * NavMeshBaker.HouseBounds.extents.z);
             p.y = transform.position.y;
-            if (NavMesh.SamplePosition(p, out NavMeshHit hit, 1.5f, NavMesh.AllAreas) && hit.position.y < 1.5f)
+            if (NavMesh.SamplePosition(p, out NavMeshHit hit, 1.5f, NavMesh.AllAreas) && hit.position.y < 1.5f
+                && IsInsideHouse(hit.position)
+                && (!avoidClosedDoors || !PathCrossesClosedDoor(hit.position)))
                 return hit.position;
         }
         return transform.position;
@@ -451,8 +604,86 @@ public class GrandmaAI : MonoBehaviour
 
     Vector3 RandomPointNear(Vector3 c, float r)
     {
-        Vector3 p = c + new Vector3(Random.Range(-r, r), 0, Random.Range(-r, r));
-        return NavMesh.SamplePosition(p, out NavMeshHit hit, 2f, NavMesh.AllAreas) ? hit.position : c;
+        for (int i = 0; i < 10; i++)
+        {
+            Vector3 p = c + new Vector3(Random.Range(-r, r), 0, Random.Range(-r, r));
+            if (NavMesh.SamplePosition(p, out NavMeshHit hit, 2f, NavMesh.AllAreas) && IsInsideHouse(hit.position))
+                return hit.position;
+        }
+        return c;
+    }
+
+    /// <summary>집 안인지: 머리 위에 천장(또는 2층 바닥)이 있으면 집 안. 집 밖 마당으로 나가지 않게</summary>
+    static bool IsInsideHouse(Vector3 p)
+    {
+        return Physics.Raycast(p + Vector3.up * 0.3f, Vector3.up, 6f, ~0, QueryTriggerInteraction.Ignore);
+    }
+
+    // ------------------------------------------------------------------ 할머니 방 문
+    // 의자에서 집 여기저기로 가는 길에 "처음 만나는 문" = 할머니 방의 문. 평소 순찰 때도 이 문들은 직접 열고 다님
+    readonly HashSet<Door> homeDoors = new HashSet<Door>();
+    readonly HashSet<Door> openedHomeDoors = new HashSet<Door>();
+    bool homeDoorsFound;
+
+    void FindHomeDoors()
+    {
+        if (homeDoorsFound) return;
+        homeDoorsFound = true;
+        Vector3 start = transform.position;
+        var path = new NavMeshPath();
+        for (int i = 0; i < 40; i++)
+        {
+            Vector3 dest = RandomHousePoint();
+            if (!NavMesh.CalculatePath(start, dest, NavMesh.AllAreas, path)) continue;
+            var c = path.corners;
+            for (int k = 0; k < c.Length - 1; k++)
+            {
+                Vector3 a = c[k] + Vector3.up, b = c[k + 1] + Vector3.up;
+                var hits = Physics.RaycastAll(a, (b - a).normalized, Vector3.Distance(a, b), ~0, QueryTriggerInteraction.Ignore);
+                System.Array.Sort(hits, (x, y) => x.distance.CompareTo(y.distance));
+                Door first = null;
+                foreach (var h in hits)
+                {
+                    var d = h.collider.GetComponentInParent<Door>();
+                    if (d != null && !d.furnitureDoor && h.collider.GetComponentInParent<HidingSpot>() == null) { first = d; break; }
+                }
+                if (first != null) { homeDoors.Add(first); break; }
+            }
+        }
+        Debug.Log($"[GrandmaAI] 할머니 방 문 {homeDoors.Count}개 찾음 (평소 순찰 때 스스로 열고 나감)");
+    }
+
+    // 잠들 때 순찰하면서 연 할머니 방 문을 다시 닫음 (플레이어가 문 근처에 있으면 그냥 둠)
+    void CloseOpenedHomeDoors()
+    {
+        foreach (var d in openedHomeDoors)
+        {
+            if (d == null || !d.IsOpen) continue;
+            bool playerNear = false;
+            foreach (var p in FindObjectsByType<FirstPersonController>(FindObjectsSortMode.None))
+                if (Vector3.Distance(p.transform.position, d.transform.position) < 1.5f) playerNear = true;
+            if (!playerNear) d.Toggle(transform.position);
+        }
+        openedHomeDoors.Clear();
+    }
+
+    /// <summary>여기서 목적지까지 가는 길에 닫힌 문이 있는지 (평소 순찰은 닫힌 방에 안 들어감)</summary>
+    bool PathCrossesClosedDoor(Vector3 dest)
+    {
+        var path = new NavMeshPath();
+        if (!NavMesh.CalculatePath(transform.position, dest, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete)
+            return true;
+        var c = path.corners;
+        for (int i = 0; i < c.Length - 1; i++)
+        {
+            Vector3 a = c[i] + Vector3.up, b = c[i + 1] + Vector3.up;
+            foreach (var h in Physics.RaycastAll(a, (b - a).normalized, Vector3.Distance(a, b), ~0, QueryTriggerInteraction.Ignore))
+            {
+                var d = h.collider.GetComponentInParent<Door>();
+                if (d != null && !d.IsOpen && !d.furnitureDoor && !homeDoors.Contains(d) && h.collider.GetComponentInParent<HidingSpot>() == null) return true;
+            }
+        }
+        return false;
     }
 
     float doorTimer;
@@ -463,7 +694,15 @@ public class GrandmaAI : MonoBehaviour
         foreach (var c in Physics.OverlapSphere(transform.position + transform.forward * 0.6f + Vector3.up, 1f))
         {
             var d = c.GetComponentInParent<Door>();
-            if (d != null && !d.IsOpen) d.Toggle(transform.position);
+            if (d == null || d.IsOpen || d.furnitureDoor || c.GetComponentInParent<HidingSpot>() != null) continue;   // 장롱 / 냉장고 문은 제외
+            // 화났을 때와 의자로 돌아갈 때만 문을 염. 평소 순찰 중 (플레이어가 닫은) 문을 만나면 다른 곳으로
+            if (IsAngry || Current == State.Returning) d.Toggle(transform.position);
+            else if (Current == State.Patrolling && homeDoors.Contains(d))
+            {
+                d.Toggle(transform.position);   // 평소 순찰: 할머니 방 문은 스스로 열고 나감
+                openedHomeDoors.Add(d);
+            }
+            else if (Current == State.Patrolling && PathCrossesClosedDoor(agent.destination)) { NextPatrolPoint(); return; }
         }
     }
 }

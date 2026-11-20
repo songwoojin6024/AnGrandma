@@ -41,6 +41,7 @@ public class FirstPersonController : MonoBehaviour
     public float CurrentSpeed { get; private set; }
     public bool IsRunning { get; private set; }
     public bool IsThirdPerson { get; private set; }
+    float lastJumpTime = -10f;
 
     CharacterController cc;
     Animator anim;
@@ -110,10 +111,11 @@ public class FirstPersonController : MonoBehaviour
         // ---- 중력 / 점프
         bool grounded = cc.isGrounded;
         if (grounded && verticalVelocity < 0f) verticalVelocity = -2f;
-        if (grounded && kb.spaceKey.wasPressedThisFrame)
+        if (grounded && kb.spaceKey.wasPressedThisFrame && Time.time - lastJumpTime > 0.35f)
         {
             verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
-            if (anim != null) anim.SetTrigger(JumpHash);
+            lastJumpTime = Time.time;
+            if (anim != null) { anim.ResetTrigger(JumpHash); anim.SetTrigger(JumpHash); }
         }
         verticalVelocity += gravity * Time.deltaTime;
 
@@ -125,7 +127,10 @@ public class FirstPersonController : MonoBehaviour
         if (anim != null)
         {
             anim.SetFloat(SpeedHash, animSpeed);
-            anim.SetBool(GroundedHash, cc.isGrounded);
+            // 점프 직후 잠깐은 공중으로 취급 (뛰는 순간 바로 착지로 판정되는 것 방지)
+            bool animGrounded = cc.isGrounded && Time.time - lastJumpTime > 0.25f;
+            anim.SetBool(GroundedHash, animGrounded);
+            if (animGrounded && Time.time - lastJumpTime > 0.5f) anim.ResetTrigger(JumpHash);   // 쌓인 점프 입력 지우기
         }
     }
 

@@ -100,6 +100,60 @@ public static class GrandmaAISetupTool
         Debug.Log("[GrandmaAI] 완료. 할머니가 의자를 반대로 보고 앉으면 SeatPoint 를 Y축으로 180도 돌리세요. Ctrl+S 저장.");
     }
 
+    // 이름에 Wardrobe(장롱) / Bed(침대) 가 들어간 물체에 숨는 곳 기능을 붙임. 나중에 진짜 가구로 바꿔도 다시 누르면 됨
+    [MenuItem("Tools/Grandma House/Setup Hiding Spots (장롱, 침대)")]
+    static void SetupHidingSpots()
+    {
+        int n = 0;
+        foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude))
+        {
+            string name = t.name.ToLower();
+            string last = name.Contains("_") ? name.Substring(name.LastIndexOf('_') + 1) : name;
+            bool wardrobe = name.Contains("wardrobe") || name.Contains("closet") || name.Contains("cabinet_tall");
+            bool bed = !wardrobe && (last.StartsWith("bed") && !last.StartsWith("bedroom"));
+            if (!wardrobe && !bed) continue;
+            // 부모가 이미 숨는 곳이면 건너뜀 (가구 안쪽 부품)
+            if (t.parent != null && t.parent.GetComponentInParent<HidingSpot>() != null) continue;
+            if (t.GetComponentInChildren<Renderer>() == null) continue;
+
+            var spot = t.GetComponent<HidingSpot>();
+            if (spot == null) spot = Undo.AddComponent<HidingSpot>(t.gameObject);
+            spot.kind = wardrobe ? HidingSpot.Kind.Wardrobe : HidingSpot.Kind.UnderBed;
+            spot.doors = t.GetComponentsInChildren<Door>(true);
+            if (t.GetComponentInChildren<Collider>() == null) Debug.LogWarning($"[Hiding] {t.name} 에 Collider 가 없어서 E 로 숨을 수 없음 (Mesh Collider 추가 필요)", t);
+            n++;
+        }
+        EditorSceneManager.MarkSceneDirty(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+        Debug.Log($"[Hiding] 숨는 곳 {n}개 설정 완료. Ctrl+S 로 저장하세요.");
+    }
+
+    // Kneeling Down 동작을 할머니 애니메이터에 추가 (침대 밑 확인할 때 무릎 꿇기 / 거꾸로 재생해서 일어나기)
+    [MenuItem("Tools/Grandma House/Add Kneel Animation (침대 확인)")]
+    static void AddKneel()
+    {
+        var clip = ImportClip("Kneeling Down", false);
+        var ctrl = AssetDatabase.LoadAssetAtPath<AnimatorController>(CtrlPath);
+        if (clip == null || ctrl == null) { Debug.LogError("[GrandmaAI] Kneeling Down.fbx 또는 GrandmaAnimator 없음"); return; }
+        var sm = ctrl.layers[0].stateMachine;
+        foreach (var st in sm.states.ToArray())
+            if (st.state.name == "Kneel" || st.state.name == "KneelUp") sm.RemoveState(st.state);
+        sm.AddState("Kneel").motion = clip;
+        var up = sm.AddState("KneelUp");
+        up.motion = clip;
+        up.speed = -1f;   // 거꾸로 = 일어나기
+        EditorUtility.SetDirty(ctrl);
+        AssetDatabase.SaveAssets();
+
+        var ai = Object.FindFirstObjectByType<GrandmaAI>();
+        if (ai != null)
+        {
+            Undo.RecordObject(ai, "Kneel Duration");
+            ai.kneelDuration = clip.length;
+            EditorSceneManager.MarkSceneDirty(ai.gameObject.scene);
+        }
+        Debug.Log($"[GrandmaAI] 무릎 꿇기 동작 추가 완료 ({clip.length:F2}초). Ctrl+S 로 저장하세요.");
+    }
+
     [MenuItem("Tools/Grandma House/Bake NavMesh")]
     static void BakeMenu()
     {

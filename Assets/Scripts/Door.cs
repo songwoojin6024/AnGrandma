@@ -23,6 +23,38 @@ public class Door : MonoBehaviour
 
     public bool IsOpen { get; private set; }
 
+    [Tooltip("가구 문 (냉장고 등): 여는 사람 쪽으로 열리고, 할머니는 길 가다 열지 않음")]
+    public bool furnitureDoor;
+
+    [Header("잠금 (현관)")]
+    [Tooltip("잠겨 있으면 keyId 아이템이 있어야 열 수 있음. 열쇠는 쓰면 없어짐")]
+    public bool locked;
+    public string keyId = "front_key";
+
+    /// <summary>열쇠로 잠금 해제 시도. 성공하면 true</summary>
+    public bool TryUnlock()
+    {
+        if (!locked) return true;
+        var inv = Inventory.EnsureExists();
+        if (!inv.Remove(keyId)) { Inventory.Toast("It's locked. I need a key."); StartCoroutine(Rattle()); return false; }
+        locked = false;
+        Inventory.Toast("Unlocked!");
+        return true;
+    }
+
+    // 잠긴 문 덜컹거림
+    IEnumerator Rattle()
+    {
+        if (hinge == null || moving != null) yield break;
+        Quaternion start = hinge.rotation;
+        for (float t = 0; t < 0.3f; t += Time.deltaTime)
+        {
+            hinge.rotation = start * Quaternion.Euler(0, Mathf.Sin(t * 60f) * 1.5f, 0);
+            yield return null;
+        }
+        hinge.rotation = start;
+    }
+
     /// <summary>문고리 위치(월드). 문이 열려도 문짝을 따라 움직임. [E] 안내 표시에 사용.</summary>
     public Vector3 HandlePosition => transform.TransformPoint(handleLocal);
 
@@ -72,6 +104,7 @@ public class Door : MonoBehaviour
     /// <summary>viewerPos(여는 사람 위치) 기준으로 앞쪽으로 열리거나 닫힘</summary>
     public void Toggle(Vector3 viewerPos)
     {
+        if (locked) return;   // 잠긴 문은 할머니도 못 엶 (현관)
         if (!IsOpen)
         {
             // +각도/-각도 중 문짝이 여는 사람에게서 멀어지는 쪽을 고름
@@ -80,6 +113,7 @@ public class Door : MonoBehaviour
             Vector3 rel = c - hinge.position;
             Vector3 movedPlus = Quaternion.Euler(0f, openAngle, 0f) * rel - rel;
             float sign = Vector3.Dot(movedPlus, away) >= 0f ? 1f : -1f;
+            if (furnitureDoor) sign = -sign;   // 가구 문은 내 쪽으로 당겨서 엶
             openRot = Quaternion.Euler(0f, sign * openAngle, 0f) * closedRot;
         }
 

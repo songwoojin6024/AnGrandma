@@ -1,0 +1,91 @@
+using System.Collections;
+using UnityEngine;
+
+/// <summary>
+/// 서랍. E 로 열고 닫음. 가구 몸통 중심에서 서랍 쪽(앞쪽)으로 미끄러져 나옴.
+/// 안에 아이템(ItemPickup)을 넣어두면 서랍과 같이 움직임.
+/// </summary>
+public class Drawer : MonoBehaviour
+{
+    [Tooltip("얼마나 빠지는지 (서랍 깊이 대비 비율)")]
+    public float openAmount = 0.65f;
+    public float speed = 6f;
+
+    public bool IsOpen { get; private set; }
+    Vector3 closedPos, openPos;
+    Coroutine moving;
+
+    public Vector3 Center => Bounds().center;
+
+    void Start()
+    {
+        Bounds mine = Bounds();
+        // 가구 전체(서랍이 달린 물체) 중심 → 서랍 중심 방향 = 앞쪽
+        Transform furniture = transform.parent != null ? transform.parent : transform;
+        var spot = GetComponentInParent<HidingSpot>();
+        if (spot != null) furniture = spot.transform;
+        Bounds all = BoundsOf(furniture);
+        Vector3 dir = Vector3.ProjectOnPlane(mine.center - all.center, Vector3.up);
+        // 손잡이가 있으면 "서랍 몸통 → 손잡이" 방향이 정확한 앞쪽 (옆에 달린 서랍도 앞으로 빠지게)
+        Renderer handle = null, body = null;
+        foreach (var r in GetComponentsInChildren<Renderer>())
+        {
+            string n = r.name.ToLower();
+            if (n.Contains("handle") || n.Contains("ruchka")) handle = r;
+            else if (r.GetComponentInParent<ItemPickup>() == null && body == null) body = r;
+        }
+        if (handle != null && body != null) dir = Vector3.ProjectOnPlane(handle.bounds.center - body.bounds.center, Vector3.up);
+        if (dir.sqrMagnitude < 1e-4f) dir = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+        dir = Mathf.Abs(dir.x) > Mathf.Abs(dir.z) ? new Vector3(Mathf.Sign(dir.x), 0, 0) : new Vector3(0, 0, Mathf.Sign(dir.z));
+        float depth = Mathf.Abs(Vector3.Dot(mine.size, new Vector3(Mathf.Abs(dir.x), 0, Mathf.Abs(dir.z))));
+        closedPos = transform.position;
+        openPos = closedPos + dir * depth * openAmount;
+    }
+
+    public void Toggle()
+    {
+        IsOpen = !IsOpen;
+        if (moving != null) StopCoroutine(moving);
+        moving = StartCoroutine(Move(IsOpen ? openPos : closedPos));
+    }
+
+    IEnumerator Move(Vector3 target)
+    {
+        while ((transform.position - target).sqrMagnitude > 0.00001f)
+        {
+            transform.position = Vector3.Lerp(transform.position, target, Time.deltaTime * speed);
+            yield return null;
+        }
+        transform.position = target;
+        moving = null;
+    }
+
+    /// <summary>아이템을 서랍 안에 넣음 (서랍 바닥 가운데)</summary>
+    public void PutInside(Transform item)
+    {
+        Bounds b = Bounds();
+        item.SetParent(transform, true);
+        var rs = item.GetComponentsInChildren<Renderer>();
+        Bounds ib = rs.Length > 0 ? rs[0].bounds : new Bounds(item.position, Vector3.zero);
+        foreach (var r in rs) ib.Encapsulate(r.bounds);
+        item.position += new Vector3(b.center.x, b.min.y + b.size.y * 0.25f, b.center.z) - new Vector3(ib.center.x, ib.min.y, ib.center.z);
+    }
+
+    Bounds Bounds()
+    {
+        bool any = false; Bounds b = new Bounds(transform.position, Vector3.one * 0.1f);
+        foreach (var r in GetComponentsInChildren<Renderer>())
+        {
+            if (r.GetComponentInParent<ItemPickup>() != null) continue;   // 안에 든 아이템은 제외
+            if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
+        }
+        return b;
+    }
+
+    static Bounds BoundsOf(Transform t)
+    {
+        var rs = t.GetComponentsInChildren<Renderer>();
+        if (rs.Length == 0) return new Bounds(t.position, Vector3.one);
+        Bounds b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds); return b;
+    }
+}
