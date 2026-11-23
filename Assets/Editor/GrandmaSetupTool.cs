@@ -72,7 +72,7 @@ public static class GrandmaSetupTool
         return n > 0 ? sum / n : origin;
     }
 
-    [MenuItem("Tools/Grandma House/Setup Grandma")]
+    [MenuItem("Tools/Grandma House/3. 캐릭터/Setup Grandma")]
     static void Setup()
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
@@ -167,6 +167,80 @@ public static class GrandmaSetupTool
 
         // 손에 붙은 지팡이는 충돌체 없이 (나중에 던지기 기능에서 따로 추가)
         foreach (var c in holder.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+    }
+
+    // 할머니가 든 지팡이 <-> 바닥에 놓이는 아이템 지팡이 모델을 서로 바꿈 (길이는 그대로 0.9m)
+    const string OtherCanePath = "Assets/Models/cane/walking_stick.glb";
+
+    [MenuItem("Tools/Grandma House/3. 캐릭터/Swap Canes (지팡이 서로 바꾸기)")]
+    static void SwapCanes()
+    {
+        var g = GameObject.Find("Grandma");
+        var anim = g != null ? g.GetComponentInChildren<Animator>() : null;
+        var hand = anim != null ? anim.GetBoneTransform(HumanBodyBones.RightHand) : null;
+        var holder = hand != null ? hand.Find("Cane") : null;
+        if (holder == null) { Debug.LogError("[Grandma] Grandma > RightHand > Cane 을 찾을 수 없음"); return; }
+        var setup = Object.FindFirstObjectByType<GameSetup>();
+        if (setup == null) { Debug.LogError("[Grandma] GameSetup 을 찾을 수 없음"); return; }
+
+        var snake = AssetDatabase.LoadAssetAtPath<GameObject>(CanePath);
+        var stick = AssetDatabase.LoadAssetAtPath<GameObject>(OtherCanePath);
+        if (snake == null || stick == null) { Debug.LogError("[Grandma] 지팡이 모델 파일을 못 찾음"); return; }
+
+        // 지금 할머니가 든 모델이 뭔지 확인 → 반대쪽으로
+        GameObject held = null;
+        foreach (Transform c in holder)
+        {
+            var src = PrefabUtility.GetCorrespondingObjectFromOriginalSource(c.gameObject);
+            if (src == snake || src == stick) { held = src; break; }
+            if (c.name.Contains("snake")) { held = snake; break; }
+            if (c.name.Contains("walking_stick")) { held = stick; break; }
+        }
+        if (held == null) held = snake;
+        GameObject toHand = held == snake ? stick : snake;
+
+        Undo.SetCurrentGroupName("Swap Canes");
+        int group = Undo.GetCurrentGroup();
+
+        // 1) 손에 든 모델 교체 (Cane 부모의 위치/각도는 그대로 = 직접 맞춘 쥐는 자세 유지)
+        for (int i = holder.childCount - 1; i >= 0; i--) Undo.DestroyObjectImmediate(holder.GetChild(i).gameObject);
+
+        var parent = holder.parent;
+        Vector3 lp = holder.localPosition; Quaternion lr = holder.localRotation; Vector3 ls = holder.localScale;
+        Undo.RecordObject(holder, "Swap Canes");
+        holder.SetParent(null, true);
+        holder.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+
+        var model = (GameObject)PrefabUtility.InstantiatePrefab(toHand);
+        model.name = toHand.name;
+        model.transform.SetParent(holder, false);
+        model.transform.localPosition = Vector3.zero;
+        model.transform.localRotation = Quaternion.identity;
+        model.transform.localScale = Vector3.one;
+        Bounds b = WorldBounds(model);
+        Vector3 s = b.size;
+        if (s.x >= s.y && s.x >= s.z) model.transform.Rotate(0, 0, 90, Space.World);
+        else if (s.z >= s.x && s.z >= s.y) model.transform.Rotate(90, 0, 0, Space.World);
+        b = WorldBounds(model);
+        model.transform.localScale *= CaneLength / Mathf.Max(0.0001f, b.size.y);   // 같은 길이 0.9m
+        b = WorldBounds(model);
+        if (SpreadAt(model, b, false) > SpreadAt(model, b, true)) model.transform.Rotate(180, 0, 0, Space.World);   // 손잡이 위
+        b = WorldBounds(model);
+        model.transform.position += holder.position - new Vector3(b.center.x, b.max.y, b.center.z);
+        foreach (var c in model.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+
+        holder.SetParent(parent, false);
+        holder.localPosition = lp; holder.localRotation = lr; holder.localScale = ls;
+        Undo.RegisterCreatedObjectUndo(model, "Swap Canes");
+
+        // 2) 바닥에 놓이는 아이템 지팡이는 할머니가 들고 있던 모델로 (길이는 GameSetup 의 Cane Length 그대로)
+        Undo.RecordObject(setup, "Swap Canes");
+        setup.caneModel = held;
+        EditorUtility.SetDirty(setup);
+
+        Undo.CollapseUndoOperations(group);
+        EditorSceneManager.MarkSceneDirty(g.scene);
+        Debug.Log($"[Grandma] 지팡이 교체 완료: 할머니 손 = {toHand.name}, 아이템 지팡이 = {held.name}. 쥐는 각도가 어색하면 RightHand > Cane 을 돌려서 맞추고 Ctrl+S.");
     }
 
     static Bounds WorldBounds(GameObject go)

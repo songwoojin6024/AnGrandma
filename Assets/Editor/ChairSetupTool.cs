@@ -11,7 +11,7 @@ public static class ChairSetupTool
     const float Height = 1.1f;
     static readonly Vector3 Spot = new Vector3(15.5f, 0f, -9.5f);   // 거실 위쪽 구석
 
-    [MenuItem("Tools/Grandma House/Fix Rocking Chair")]
+    [MenuItem("Tools/Grandma House/3. 캐릭터/Fix Rocking Chair")]
     static void Fix()
     {
         var chair = GameObject.Find("western_rocking_chair");

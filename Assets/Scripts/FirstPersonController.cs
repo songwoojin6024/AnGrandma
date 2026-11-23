@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -5,9 +6,10 @@ using UnityEngine.Rendering;
 /// <summary>
 /// 플레이어 이동 + 1인칭/3인칭 시점.
 ///   W A S D : 이동        Shift : 뛰기        C : 천천히 걷기(조용히)
+///   Ctrl    : 웅크리기 (화면 낮아짐, 더 느리고 거의 소리 안 남)
 ///   Space   : 점프        마우스 : 시점        V : 1인칭 ↔ 3인칭 전환
 ///   Esc     : 설정 창 (감도 / 소리) - PauseMenu 가 자동으로 만들어짐
-/// Animator 파라미터: Speed(float), Grounded(bool), Jump(trigger)
+/// Animator 파라미터: Speed(float), Grounded(bool), Jump(trigger), Crouch(bool), Die(trigger)
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public class FirstPersonController : MonoBehaviour
@@ -19,6 +21,16 @@ public class FirstPersonController : MonoBehaviour
     public float slowSpeed = 0.8f;
     public float walkSpeed = 1.6f;
     public float runSpeed = 4.0f;
+    [Tooltip("웅크리고 걷는 속도 (C 천천히 걷기보다 조금 더 느림)")]
+    public float crouchSpeed = 0.6f;
+
+    [Header("웅크리기 (Ctrl)")]
+    [Tooltip("꺼짐: Ctrl 누르고 있는 동안 웅크림 / 켜짐: Ctrl 한 번 누를 때마다 웅크리기 ↔ 일어서기")]
+    public bool crouchToggle = false;
+    [Tooltip("웅크렸을 때 눈높이 (서 있을 때 대비 비율)")]
+    [Range(0.3f, 1f)] public float crouchEyeRatio = 0.55f;
+    [Tooltip("앉고 일어서는 속도")]
+    public float crouchTransitionSpeed = 6f;
 
     [Header("점프 / 중력")]
     public float jumpHeight = 0.9f;
@@ -41,6 +53,9 @@ public class FirstPersonController : MonoBehaviour
     public float CurrentSpeed { get; private set; }
     public bool IsRunning { get; private set; }
     public bool IsThirdPerson { get; private set; }
+    /// <summary>웅크리고 있는지 (할머니 청각 판정에 사용: 거의 안 들림)</summary>
+    public bool IsCrouching { get; private set; }
+    public bool IsDead { get; private set; }
     float lastJumpTime = -10f;
 
     CharacterController cc;
@@ -51,10 +66,14 @@ public class FirstPersonController : MonoBehaviour
     float verticalVelocity;
     float animSpeed;
     float viewBlend;   // 0 = 1인칭, 1 = 3인칭
+    Vector3 cameraRootBase;   // 서 있을 때 cameraRoot 위치
+    float crouchBlend;        // 0 = 서 있음, 1 = 웅크림
 
     static readonly int SpeedHash = Animator.StringToHash("Speed");
     static readonly int GroundedHash = Animator.StringToHash("Grounded");
     static readonly int JumpHash = Animator.StringToHash("Jump");
+    static readonly int CrouchHash = Animator.StringToHash("Crouch");
+    static readonly int DieHash = Animator.StringToHash("Die");
 
     void Awake()
     {
@@ -66,6 +85,7 @@ public class FirstPersonController : MonoBehaviour
         {
             var c = cameraRoot.GetComponentInChildren<Camera>();
             if (c != null) cam = c.transform;
+            cameraRootBase = cameraRoot.localPosition;
         }
 
         bodyRenderers = GetComponentsInChildren<SkinnedMeshRenderer>();
@@ -104,14 +124,21 @@ public class FirstPersonController : MonoBehaviour
             (kb.wKey.isPressed ? 1 : 0) - (kb.sKey.isPressed ? 1 : 0));
         if (input.sqrMagnitude > 1f) input.Normalize();
 
-        IsRunning = kb.leftShiftKey.isPressed && input.y > 0f;
-        float speed = IsRunning ? runSpeed : kb.cKey.isPressed ? slowSpeed : walkSpeed;
+        // ---- 웅크리기 (Ctrl)
+        bool ctrlHeld = kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed;
+        bool ctrlDown = kb.leftCtrlKey.wasPressedThisFrame || kb.rightCtrlKey.wasPressedThisFrame;
+        if (crouchToggle) { if (ctrlDown) IsCrouching = !IsCrouching; }
+        else IsCrouching = ctrlHeld;
+        if (!IsCrouching && crouchBlend > 0.5f && !CanStandUp()) IsCrouching = true;   // 머리 위가 막혀 있으면 계속 웅크림
+
+        IsRunning = !IsCrouching && kb.leftShiftKey.isPressed && input.y > 0f;
+        float speed = IsCrouching ? crouchSpeed : IsRunning ? runSpeed : kb.cKey.isPressed ? slowSpeed : walkSpeed;
         Vector3 move = (transform.right * input.x + transform.forward * input.y) * speed;
 
         // ---- 중력 / 점프
         bool grounded = cc.isGrounded;
         if (grounded && verticalVelocity < 0f) verticalVelocity = -2f;
-        if (grounded && kb.spaceKey.wasPressedThisFrame && Time.time - lastJumpTime > 0.35f)
+        if (grounded && !IsCrouching && kb.spaceKey.wasPressedThisFrame && Time.time - lastJumpTime > 0.35f)
         {
             verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
             lastJumpTime = Time.time;
@@ -127,6 +154,7 @@ public class FirstPersonController : MonoBehaviour
         if (anim != null)
         {
             anim.SetFloat(SpeedHash, animSpeed);
+            anim.SetBool(CrouchHash, IsCrouching);
             // 점프 직후 잠깐은 공중으로 취급 (뛰는 순간 바로 착지로 판정되는 것 방지)
             bool animGrounded = cc.isGrounded && Time.time - lastJumpTime > 0.25f;
             anim.SetBool(GroundedHash, animGrounded);
@@ -137,6 +165,11 @@ public class FirstPersonController : MonoBehaviour
     void LateUpdate()
     {
         if (cam == null || cameraRoot == null) return;
+
+        // 웅크리면 눈높이를 부드럽게 낮춤
+        crouchBlend = Mathf.MoveTowards(crouchBlend, IsCrouching ? 1f : 0f, Time.deltaTime * crouchTransitionSpeed);
+        float cb = Mathf.SmoothStep(0f, 1f, crouchBlend);
+        cameraRoot.localPosition = new Vector3(cameraRootBase.x, Mathf.Lerp(cameraRootBase.y, cameraRootBase.y * crouchEyeRatio, cb), cameraRootBase.z);
 
         // 부드럽게 1인칭 ↔ 3인칭 이동
         viewBlend = Mathf.MoveTowards(viewBlend, IsThirdPerson ? 1f : 0f, Time.deltaTime * viewSwitchSpeed * 0.5f);
@@ -162,6 +195,58 @@ public class FirstPersonController : MonoBehaviour
 
         // 1인칭으로 거의 다 돌아왔을 때 몸 숨기기 (돌아오는 도중에 몸이 갑자기 사라지지 않게)
         if (!IsThirdPerson && viewBlend < 0.05f) SetBodyVisible(false);
+    }
+
+    // 일어설 공간이 있는지 (식탁 밑 등에서 머리 위가 막혀 있으면 false)
+    bool CanStandUp()
+    {
+        if (cameraRoot == null) return true;
+        Vector3 head = transform.position + Vector3.up * (cameraRootBase.y * crouchEyeRatio);
+        float up = cameraRootBase.y * (1f - crouchEyeRatio) + 0.1f;
+        return !Physics.SphereCast(head, 0.2f, Vector3.up, out RaycastHit hit, up, ~0, QueryTriggerInteraction.Ignore)
+               || hit.collider.transform.IsChildOf(transform);
+    }
+
+    /// <summary>
+    /// 할머니에게 잡혔을 때: 조작을 끄고 쓰러지는 동작 재생.
+    /// 1인칭이면 화면도 뒤로 넘어지며 바닥 쪽으로 기울어짐.
+    /// </summary>
+    public void Die()
+    {
+        if (IsDead) return;
+        IsDead = true;
+        IsRunning = false;
+        CurrentSpeed = 0f;
+        if (anim != null)
+        {
+            anim.SetFloat(SpeedHash, 0f);
+            anim.SetBool(CrouchHash, false);
+            anim.ResetTrigger(JumpHash);
+            anim.SetTrigger(DieHash);
+        }
+        if (cameraRoot != null && cam != null && viewBlend < 0.5f) StartCoroutine(FallCamera());
+        enabled = false;   // 입력 끄기 (코루틴은 계속 돎)
+    }
+
+    IEnumerator FallCamera()
+    {
+        const float time = 1.3f;
+        Vector3 fromPos = cameraRoot.localPosition;
+        Quaternion fromRot = cameraRoot.localRotation;
+        Vector3 toPos = new Vector3(fromPos.x, 0.25f, fromPos.z - 0.45f);       // 바닥 가까이, 뒤로
+        Quaternion toRot = Quaternion.Euler(-55f, 0f, 18f);                       // 뒤로 넘어지며 위를 봄 + 살짝 기울어짐
+        cam.localPosition = Vector3.zero;
+        for (float t = 0f; t < time; t += Time.deltaTime)
+        {
+            float k = t / time;
+            float e = k * k;                                   // 점점 빨라지며 넘어짐
+            float bounce = k > 0.85f ? Mathf.Sin((k - 0.85f) / 0.15f * Mathf.PI) * 0.03f : 0f;   // 바닥에 닿는 충격
+            cameraRoot.localPosition = Vector3.Lerp(fromPos, toPos, e) + Vector3.up * bounce;
+            cameraRoot.localRotation = Quaternion.Slerp(fromRot, toRot, e);
+            yield return null;
+        }
+        cameraRoot.localPosition = toPos;
+        cameraRoot.localRotation = toRot;
     }
 
     void SetBodyVisible(bool visible)

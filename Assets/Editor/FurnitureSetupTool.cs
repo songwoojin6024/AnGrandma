@@ -13,7 +13,7 @@ public static class FurnitureSetupTool
     const float WardrobeHeight = 2.0f;   // 장롱 높이 (m)
     const float BedLength = 2.05f;       // 침대 길이 (m)
 
-    [MenuItem("Tools/Grandma House/Place Furniture (장롱, 침대 교체)")]
+    [MenuItem("Tools/Grandma House/2. 가구/Place Furniture (장롱, 침대 교체)")]
     static void Place()
     {
         var wardrobe = LoadFirstModel("Assets/Models/Wardrobe");
@@ -34,14 +34,14 @@ public static class FurnitureSetupTool
         Undo.CollapseUndoOperations(group);
 
         var baker = Object.FindFirstObjectByType<NavMeshBaker>();
-        if (baker != null) EditorApplication.ExecuteMenuItem("Tools/Grandma House/Bake NavMesh");
+        if (baker != null) EditorApplication.ExecuteMenuItem("Tools/Grandma House/1. 집/Bake NavMesh");
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         Debug.Log($"[Furniture] 가구 {n}개 교체 완료 + NavMesh 다시 구움. Ctrl+S 로 저장하세요.");
     }
 
     // ---------------------------------------------------------------- 부엌 / 욕실 가구
     // 임시 상자 자리에 크기 맞춰 꺼내 놓기. 방향은 대충이니 직접 돌려서 맞추면 됨. 임시 상자는 꺼둠(삭제 X)
-    [MenuItem("Tools/Grandma House/Place Kitchen + Bathroom (부엌, 욕실)")]
+    [MenuItem("Tools/Grandma House/2. 가구/Place Kitchen + Bathroom (부엌, 욕실)")]
     static void PlaceKitchenBath()
     {
         Undo.SetCurrentGroupName("Place Kitchen + Bathroom");
@@ -74,14 +74,14 @@ public static class FurnitureSetupTool
             n++;
         }
         Undo.CollapseUndoOperations(group);
-        EditorApplication.ExecuteMenuItem("Tools/Grandma House/Bake NavMesh");
+        EditorApplication.ExecuteMenuItem("Tools/Grandma House/1. 집/Bake NavMesh");
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         Debug.Log($"[Furniture] 부엌/욕실 가구 {n}개 배치 (Decorations 안). 방향이 틀린 건 Y 회전으로 돌려주세요. Ctrl+S 로 저장.");
     }
 
     // ---------------------------------------------------------------- 욕실 소품
     // 욕실 팩에서 수건 / 컵을 꺼내서 각 욕실 욕조·세면대에 붙임 (가구의 자식이라 가구를 옮기면 같이 움직임)
-    [MenuItem("Tools/Grandma House/Add Bathroom Props (수건, 컵)")]
+    [MenuItem("Tools/Grandma House/2. 가구/Add Bathroom Props (수건, 컵)")]
     static void AddBathroomProps()
     {
         var packPrefab = Load("Assets/Models/BathRoom/the_bathroom_free.glb");
@@ -178,7 +178,7 @@ public static class FurnitureSetupTool
     // ---------------------------------------------------------------- 책상: 선택한 벽 앞에 놓기
     const float DeskWidth = 1.5f;
 
-    [MenuItem("Tools/Grandma House/Place Desk At Selected Wall (선택한 벽 앞에 책상)")]
+    [MenuItem("Tools/Grandma House/2. 가구/Place Desk At Selected Wall (선택한 벽 앞에 책상)")]
     static void PlaceDeskAtWall()
     {
         var wall = Selection.activeGameObject;
@@ -227,15 +227,15 @@ public static class FurnitureSetupTool
             if (mf.GetComponent<Collider>() == null) Undo.AddComponent<MeshCollider>(mf.gameObject);
 
         Selection.activeGameObject = desk;
-        EditorApplication.ExecuteMenuItem("Tools/Grandma House/Setup Escape (열쇠, 지팡이, 현관)");   // 서랍 열리게 + 열쇠 후보
-        EditorApplication.ExecuteMenuItem("Tools/Grandma House/Bake NavMesh");
+        EditorApplication.ExecuteMenuItem("Tools/Grandma House/4. 게임/Setup Escape (열쇠, 지팡이, 현관)");   // 서랍 열리게 + 열쇠 후보
+        EditorApplication.ExecuteMenuItem("Tools/Grandma House/1. 집/Bake NavMesh");
         Selection.activeGameObject = desk;
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         Debug.Log("[Desk] 책상 배치 완료 (서랍 열림 + 열쇠 숨김 후보 추가). 위치는 직접 옮겨도 됨. Ctrl+S 로 저장.");
     }
 
     // ---------------------------------------------------------------- 식탁 + 의자 + 스토브
-    [MenuItem("Tools/Grandma House/Place Dining + Stove (식탁, 의자, 스토브)")]
+    [MenuItem("Tools/Grandma House/2. 가구/Place Dining + Stove (식탁, 의자, 스토브)")]
     static void PlaceDiningStove()
     {
         Undo.SetCurrentGroupName("Place Dining + Stove");
@@ -320,13 +320,13 @@ public static class FurnitureSetupTool
         else Debug.LogWarning("[Furniture] 부엌 조리대(Kitchen_Counter (Model)) 또는 스토브 모델이 없음");
 
         Undo.CollapseUndoOperations(group);
-        EditorApplication.ExecuteMenuItem("Tools/Grandma House/Bake NavMesh");
+        EditorApplication.ExecuteMenuItem("Tools/Grandma House/1. 집/Bake NavMesh");
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         Debug.Log($"[Furniture] 식탁/의자/스토브 {n}개 배치. 방향이 틀리면 Y 회전으로 돌려주세요. Ctrl+S 로 저장.");
     }
 
     // 부엌 싱크대: 스토브 오른쪽(스토브 정면에서 봤을 때)에, 높이 0.9m, 같은 벽에 붙임
-    [MenuItem("Tools/Grandma House/Place Kitchen Sink (스토브 오른쪽)")]
+    [MenuItem("Tools/Grandma House/2. 가구/Place Kitchen Sink (스토브 오른쪽)")]
     static void PlaceKitchenSink()
     {
         var stove = GameObject.Find("Kitchen_Stove (Model)");
@@ -359,7 +359,7 @@ public static class FurnitureSetupTool
         if (deco != null) Undo.SetTransformParent(sink.transform, deco.transform, "Place");
         AddColliders(sink);
         Selection.activeGameObject = sink;
-        EditorApplication.ExecuteMenuItem("Tools/Grandma House/Bake NavMesh");
+        EditorApplication.ExecuteMenuItem("Tools/Grandma House/1. 집/Bake NavMesh");
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         Debug.Log("[Furniture] 싱크대 배치 (스토브 오른쪽). 방향이 틀리면 Y 회전으로 돌려주세요. Ctrl+S 로 저장.");
     }

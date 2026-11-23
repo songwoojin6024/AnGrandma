@@ -15,7 +15,7 @@ public static class EscapeSetupTool
 {
     const string CanePath = "Assets/Models/cane/walking_stick.glb";
 
-    [MenuItem("Tools/Grandma House/Setup Escape (열쇠, 지팡이, 현관)")]
+    [MenuItem("Tools/Grandma House/4. 게임/Setup Escape (열쇠, 지팡이, 현관)")]
     static void Setup()
     {
         var scene = EditorSceneManager.GetActiveScene();
@@ -109,7 +109,7 @@ public static class EscapeSetupTool
     }
 
     // 할머니 책상 위에 열쇠 자리(노란 상자) 2개 만들기. Scene 에서 끌어서 원하는 곳으로 옮기면 그 자리에 열쇠가 놓임
-    [MenuItem("Tools/Grandma House/Create Key Spots On Table (열쇠 자리 표시)")]
+    [MenuItem("Tools/Grandma House/4. 게임/Create Key Spots On Table (열쇠 자리 표시)")]
     static void CreateKeySpots()
     {
         var gs = Object.FindFirstObjectByType<GameSetup>();
@@ -139,9 +139,28 @@ public static class EscapeSetupTool
         Debug.Log("[Escape] 할머니 책상(" + gs.keyTable.name + ") 위에 열쇠 자리 2개 생성. Scene 의 노란 상자를 끌어서 옮기세요. Ctrl+S 로 저장.");
     }
 
+    // (메뉴에서 뺌: 이 냉장고 모델은 문을 열면 속이 비어 보여서 사용 안 함)
+    static void FixFridgeDoor()
+    {
+        int n = 0;
+        foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude))
+            if (t.name.ToLower().Contains("fridge") && t.name.Contains("(Model)") && SetupFridge(t)) n++;
+        EditorSceneManager.MarkSceneDirty(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+        Debug.Log($"[Escape] 냉장고 문 {n}개 설정 완료. Ctrl+S 로 저장하세요.");
+    }
+
     static bool SetupFridge(Transform fridge)
     {
-        if (fridge.GetComponentInChildren<Door>(true) != null) return true;   // 이미 됨
+        // 이미 제대로 된 문(문짝 그림이 들어 있는 Door)이 있으면 끝
+        var old = fridge.GetComponentInChildren<Door>(true);
+        if (old != null && old.GetComponentInChildren<Renderer>(true) != null) return true;
+
+        // 프리팹(모델) 안의 부품은 다른 부모로 옮길 수 없어서 먼저 풀어줌 (예전에 문이 안 옮겨졌던 원인)
+        var root = PrefabUtility.GetOutermostPrefabInstanceRoot(fridge.gameObject);
+        if (root != null) PrefabUtility.UnpackPrefabInstance(root, PrefabUnpackMode.Completely, InteractionMode.UserAction);
+
+        // 예전에 빈 껍데기로 만들어진 FridgeDoor 는 지우고 다시 만듦
+        if (old != null) Undo.DestroyObjectImmediate(old.gameObject);
         var parts = fridge.GetComponentsInChildren<MeshRenderer>().ToList();
         if (parts.Count < 2) { Debug.LogWarning("[Escape] 냉장고가 한 덩어리라 문을 만들 수 없음: " + fridge.name); return false; }
         float Vol(Bounds b) => b.size.x * b.size.y * b.size.z;

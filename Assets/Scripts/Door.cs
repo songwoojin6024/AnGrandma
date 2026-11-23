@@ -1,5 +1,6 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.AI;
 
 /// <summary>
 /// 문짝(small_door, big_door_left/right 등)에 붙이는 스크립트.
@@ -7,6 +8,7 @@ using UnityEngine;
 ///  - 외문: 문고리 반대쪽이 경첩
 ///  - 양문: 두 문짝의 바깥쪽 가장자리가 경첩 (가운데가 갈라짐)
 ///  - 여는 사람 기준으로 항상 "앞쪽(밀어서)" 열림
+///  - 열려 있는 동안은 문짝이 길찾기 장애물이 돼서 할머니가 문짝을 뚫고 지나가지 않음
 /// </summary>
 public class Door : MonoBehaviour
 {
@@ -30,6 +32,19 @@ public class Door : MonoBehaviour
     [Tooltip("잠겨 있으면 keyId 아이템이 있어야 열 수 있음. 열쇠는 쓰면 없어짐")]
     public bool locked;
     public string keyId = "front_key";
+
+    [Header("소리")]
+    [Range(0f, 1f)] public float openVolume = 0.5f;
+    [Range(0f, 1f)] public float closeVolume = 0.8f;
+    [Tooltip("남은 각도가 이만큼일 때 닫히는 소리 시작 (소리의 '쾅'이 문 닫히는 순간에 맞도록)")]
+    public float closeSoundAngle = 12f;
+    [Tooltip("장롱 문은 쾅 소리를 더 일찍 (두 짝이 가운데서 만나서 더 빨리 닫혀 보임)")]
+    public float wardrobeCloseSoundAngle = 35f;
+    bool isWardrobeDoor;
+
+    static AudioClip openClip, closeClip;
+    static bool clipsLoaded;
+    AudioSource audioSrc;
 
     /// <summary>열쇠로 잠금 해제 시도. 성공하면 true</summary>
     public bool TryUnlock()
@@ -58,6 +73,7 @@ public class Door : MonoBehaviour
     /// <summary>문고리 위치(월드). 문이 열려도 문짝을 따라 움직임. [E] 안내 표시에 사용.</summary>
     public Vector3 HandlePosition => transform.TransformPoint(handleLocal);
 
+    NavMeshObstacle blocker;   // 열린 문짝 = 할머니가 돌아가야 하는 장애물
     Transform hinge;
     Quaternion closedRot, openRot;   // 월드 회전 (부모가 뒤집혀 있어도 안전하게)
     Coroutine moving;
@@ -99,6 +115,72 @@ public class Door : MonoBehaviour
         Vector3 handle = b.center + widthAxis * (atMax ? -half * 0.75f : half * 0.75f);
         handle.y = b.min.y + b.size.y * handleHeight;
         handleLocal = transform.InverseTransformPoint(handle);
+
+        SetupBlocker();
+        SetupAudio();
+    }
+
+    // 문 위치에서 나는 3D 소리 (할머니가 여닫는 소리도 멀리서 들림)
+    void SetupAudio()
+    {
+        if (!clipsLoaded)
+        {
+            openClip = Resources.Load<AudioClip>("Audio/DoorOpen");
+            closeClip = Resources.Load<AudioClip>("Audio/DoorClose");
+            clipsLoaded = true;
+        }
+        isWardrobeDoor = GetComponentInParent<HidingSpot>() != null;
+        audioSrc = gameObject.AddComponent<AudioSource>();
+        audioSrc.playOnAwake = false;
+        audioSrc.spatialBlend = 1f;
+        audioSrc.rolloffMode = AudioRolloffMode.Logarithmic;
+        audioSrc.minDistance = 1.5f;
+        audioSrc.maxDistance = 25f;
+        audioSrc.dopplerLevel = 0f;
+    }
+
+    void PlaySound(AudioClip clip, float vol)
+    {
+        if (audioSrc == null || clip == null) return;
+        audioSrc.Stop();
+        audioSrc.clip = clip;
+        audioSrc.volume = vol;
+        audioSrc.pitch = Random.Range(0.94f, 1.06f);   // 매번 살짝 다르게
+        audioSrc.Play();
+    }
+
+    // 문짝 모양 그대로 길찾기 장애물(구멍 뚫기)을 만듦. 닫혀 있을 땐 꺼둠 (할머니가 문 열고 지나가야 하니까)
+    void SetupBlocker()
+    {
+        if (furnitureDoor || GetComponentInParent<HidingSpot>() != null) return;   // 장롱 / 가구 문은 제외
+        var rs = GetComponentsInChildren<Renderer>();
+        if (rs.Length == 0) return;
+        bool first = true;
+        Bounds local = new Bounds();
+        foreach (var r in rs)
+        {
+            Bounds w = r.bounds;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 c = w.center + Vector3.Scale(w.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                Vector3 l = transform.InverseTransformPoint(c);
+                if (first) { local = new Bounds(l, Vector3.zero); first = false; } else local.Encapsulate(l);
+            }
+        }
+        // 얇은 문짝도 최소 12cm 두께로 (월드 기준)
+        Vector3 size = local.size, lossy = transform.lossyScale;
+        for (int i = 0; i < 3; i++)
+        {
+            float sc = Mathf.Max(1e-5f, Mathf.Abs(lossy[i]));
+            if (size[i] * sc < 0.12f) size[i] = 0.12f / sc;
+        }
+        blocker = gameObject.AddComponent<NavMeshObstacle>();
+        blocker.shape = NavMeshObstacleShape.Box;
+        blocker.center = local.center;
+        blocker.size = size;
+        blocker.carving = true;
+        blocker.carveOnlyStationary = true;
+        blocker.enabled = IsOpen;
     }
 
     /// <summary>viewerPos(여는 사람 위치) 기준으로 앞쪽으로 열리거나 닫힘</summary>
@@ -118,7 +200,10 @@ public class Door : MonoBehaviour
         }
 
         IsOpen = !IsOpen;
+        if (!IsOpen && blocker != null) blocker.enabled = false;   // 닫히기 시작하면 바로 길 열어줌
         if (moving != null) StopCoroutine(moving);
+        if (IsOpen) PlaySound(openClip, openVolume);
+        else if (audioSrc != null && audioSrc.clip == openClip) audioSrc.Stop();   // 끼익 도중에 닫으면 끊기
         moving = StartCoroutine(RotateTo(IsOpen ? openRot : closedRot));
     }
 
@@ -130,13 +215,21 @@ public class Door : MonoBehaviour
 
     IEnumerator RotateTo(Quaternion target)
     {
+        bool closing = !IsOpen, closeSoundDone = false;
         while (Quaternion.Angle(hinge.rotation, target) > 0.5f)
         {
+            if (closing && !closeSoundDone && Quaternion.Angle(hinge.rotation, target) <= (isWardrobeDoor ? wardrobeCloseSoundAngle : closeSoundAngle))
+            {
+                PlaySound(closeClip, closeVolume);   // 실제로 닫히는 순간 쾅
+                closeSoundDone = true;
+            }
             hinge.rotation = Quaternion.Slerp(hinge.rotation, target, Time.deltaTime * speed);
             yield return null;
         }
+        if (closing && !closeSoundDone) PlaySound(closeClip, closeVolume);
         hinge.rotation = target;
         moving = null;
+        if (blocker != null) blocker.enabled = IsOpen;   // 다 열린 뒤 장애물로
     }
 
     Transform FindPartnerLeaf()

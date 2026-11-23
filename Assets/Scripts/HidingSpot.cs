@@ -5,14 +5,16 @@ using UnityEngine.AI;
 using UnityEngine.UI;
 
 /// <summary>
-/// 숨을 수 있는 곳 (장롱 안 / 침대 밑). 장롱·침대 오브젝트에 붙이면 됨.
+/// 숨을 수 있는 곳 (장롱 안 / 침대 밑 / 식탁 밑). 장롱·침대·식탁 오브젝트에 붙이면 됨.
 /// 플레이어가 E 로 들어가고 나옴 (DoorInteractor 가 처리).
 /// 화난 할머니가 놓친 플레이어를 찾을 때 근처 숨는 곳을 랜덤으로 열어봄.
 /// </summary>
 public class HidingSpot : MonoBehaviour
 {
-    public enum Kind { Wardrobe, UnderBed }
+    public enum Kind { Wardrobe, UnderBed, UnderTable }
     public Kind kind = Kind.Wardrobe;
+    /// <summary>엎드려서 기어 들어가는 곳 (침대 밑, 식탁 밑)</summary>
+    public bool IsLow => kind != Kind.Wardrobe;
 
     [Tooltip("숨었을 때 카메라 위치 (비우면 자동)")]
     public Transform hidePoint;
@@ -66,16 +68,19 @@ public class HidingSpot : MonoBehaviour
             if (kind == Kind.Wardrobe) side = Extent(axes[0]) < Extent(axes[1]) ? axes[0] : axes[1];
             float d1 = FreeDistance(b.center, side, floorY), d2 = FreeDistance(b.center, -side, floorY);
             outward = d1 >= d2 ? side : -side;
-            if (kind == Kind.UnderBed) bedSide = side;
+            if (IsLow) bedSide = side;
         }
         if (outward.sqrMagnitude < 0.01f) outward = Vector3.forward;
 
         this.floorY = floorY;
         UpdateSearchPoint();
 
-        autoHide = kind == Kind.Wardrobe
-            ? new Vector3(b.center.x, Mathf.Min(floorY + 1.45f, b.max.y - 0.15f), b.center.z)
-            : new Vector3(b.center.x, floorY + 0.18f, b.center.z);
+        if (kind == Kind.Wardrobe)
+            autoHide = new Vector3(b.center.x, Mathf.Min(floorY + 1.45f, b.max.y - 0.15f), b.center.z);
+        else if (kind == Kind.UnderTable)   // 식탁 밑: 쪼그려 앉은 눈높이 (상판에 머리가 안 닿게)
+            autoHide = new Vector3(b.center.x, Mathf.Clamp(b.max.y - 0.3f, floorY + 0.25f, floorY + 0.5f), b.center.z);
+        else
+            autoHide = new Vector3(b.center.x, floorY + 0.18f, b.center.z);
     }
 
     Vector3 bedSide;   // 침대 옆면 방향 (양쪽 중 가까운 쪽으로 들어감)
@@ -96,7 +101,7 @@ public class HidingSpot : MonoBehaviour
     // 침대: 플레이어가 서 있는 쪽 옆면으로 들어가기 (그쪽이 막혀 있으면 반대쪽)
     void PickBedSide(Vector3 playerPos)
     {
-        if (kind != Kind.UnderBed || overrideOutward || bedSide.sqrMagnitude < 0.01f) return;
+        if (!IsLow || overrideOutward || bedSide.sqrMagnitude < 0.01f) return;
         Vector3 near = Vector3.Dot(playerPos - Center, bedSide) >= 0f ? bedSide : -bedSide;
         outward = SideReachable(near) || !SideReachable(-near) ? near : -near;
         UpdateSearchPoint();
@@ -258,8 +263,11 @@ public class HidingSpot : MonoBehaviour
             yield return MoveTo(p, hide, outYaw, 0f, 0.45f);                                           // 밖을 보도록 돌기
         }
 
-        SetOwnRenderers(false);   // 가구 자체는 안 보이게 하고
-        ShowOverlay(kind);        // 화면에 문틈 / 침대 틈 그림을 덮어서 숨은 느낌
+        if (kind != Kind.UnderTable)   // 식탁 밑은 사방이 트여 있어서 그대로 보이게 둠
+        {
+            SetOwnRenderers(false);   // 가구 자체는 안 보이게 하고
+            ShowOverlay(kind);        // 화면에 문틈 / 침대 틈 그림을 덮어서 숨은 느낌
+        }
         lookYaw = lookPitch = 0f;
         Busy = false;
     }
@@ -300,7 +308,7 @@ public class HidingSpot : MonoBehaviour
         if (Occupant == null || Busy || PauseMenu.IsPaused) return;
         var mouse = UnityEngine.InputSystem.Mouse.current;
         if (mouse == null) return;
-        bool bed = kind == Kind.UnderBed;
+        bool bed = IsLow;
         Vector2 d = mouse.delta.ReadValue() * Occupant.mouseSensitivity;
         lookYaw = Mathf.Clamp(lookYaw + d.x, -(bed ? bedLookYaw : wardrobeLookYaw), bed ? bedLookYaw : wardrobeLookYaw);
         lookPitch = Mathf.Clamp(lookPitch - d.y, -(bed ? bedLookPitch : wardrobeLookPitch), bed ? bedLookPitch : wardrobeLookPitch);

@@ -10,7 +10,7 @@ using UnityEngine;
 /// </summary>
 public static class DoorSetupTool
 {
-    [MenuItem("Tools/Grandma House/Setup Doors")]
+    [MenuItem("Tools/Grandma House/1. 집/Setup Doors")]
     public static void SetupDoors()
     {
         int added = 0;

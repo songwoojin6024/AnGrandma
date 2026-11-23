@@ -26,7 +26,7 @@ public static class SlowWalkSwapper
         };
     }
 
-    [MenuItem("Tools/Grandma House/Swap Slow Walk (Mixamo)")]
+    [MenuItem("Tools/Grandma House/3. 캐릭터/Swap Slow Walk (Mixamo)")]
     static void RunFromMenu() => Run(true);
 
     static void Run(bool verbose)

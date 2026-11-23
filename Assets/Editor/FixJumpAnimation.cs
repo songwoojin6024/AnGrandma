@@ -9,7 +9,7 @@ using UnityEngine;
 /// </summary>
 public static class FixJumpAnimation
 {
-    [MenuItem("Tools/Grandma House/Fix Jump Animation (점프 멈춤 수정)")]
+    [MenuItem("Tools/Grandma House/3. 캐릭터/Fix Jump Animation (점프 멈춤 수정)")]
     static void Fix()
     {
         var ctrl = AssetDatabase.LoadAssetAtPath<AnimatorController>("Assets/Animations/PlayerAnimator.controller");

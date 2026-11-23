@@ -9,6 +9,7 @@ public class RockingChair : MonoBehaviour
 
     Vector3 pivot;
     float current;
+    float phase;   // 흔든 진행도 (속도를 바꿔도 튀지 않게 누적)
 
     void Start()
     {
@@ -21,7 +22,8 @@ public class RockingChair : MonoBehaviour
     void Update()
     {
         if (seatPoint == null) return;
-        float target = Mathf.Sin(Time.time * speed) * angle;
+        phase += Time.deltaTime * speed;
+        float target = Mathf.Sin(phase) * angle;
         transform.RotateAround(pivot, seatPoint.right, target - current);
         current = target;
     }

@@ -18,7 +18,7 @@ public static class GrandmaAISetupTool
     const string CtrlPath = "Assets/Animations/GrandmaAnimator.controller";
     const string AngryTex = "Assets/Hodaart/StylizedCharacterCollection1/Textures/Old Woman/Old Woman Base Color Angry.png";
 
-    [MenuItem("Tools/Grandma House/Setup Grandma AI")]
+    [MenuItem("Tools/Grandma House/3. 캐릭터/Setup Grandma AI")]
     static void Setup()
     {
         var grandma = GameObject.Find("Grandma");
@@ -101,7 +101,7 @@ public static class GrandmaAISetupTool
     }
 
     // 이름에 Wardrobe(장롱) / Bed(침대) 가 들어간 물체에 숨는 곳 기능을 붙임. 나중에 진짜 가구로 바꿔도 다시 누르면 됨
-    [MenuItem("Tools/Grandma House/Setup Hiding Spots (장롱, 침대)")]
+    [MenuItem("Tools/Grandma House/4. 게임/Setup Hiding Spots (장롱, 침대)")]
     static void SetupHidingSpots()
     {
         int n = 0;
@@ -128,7 +128,7 @@ public static class GrandmaAISetupTool
     }
 
     // Kneeling Down 동작을 할머니 애니메이터에 추가 (침대 밑 확인할 때 무릎 꿇기 / 거꾸로 재생해서 일어나기)
-    [MenuItem("Tools/Grandma House/Add Kneel Animation (침대 확인)")]
+    [MenuItem("Tools/Grandma House/3. 캐릭터/Add Kneel Animation (침대 확인)")]
     static void AddKneel()
     {
         var clip = ImportClip("Kneeling Down", false);
@@ -154,7 +154,7 @@ public static class GrandmaAISetupTool
         Debug.Log($"[GrandmaAI] 무릎 꿇기 동작 추가 완료 ({clip.length:F2}초). Ctrl+S 로 저장하세요.");
     }
 
-    [MenuItem("Tools/Grandma House/Bake NavMesh")]
+    [MenuItem("Tools/Grandma House/1. 집/Bake NavMesh")]
     static void BakeMenu()
     {
         var baker = Object.FindFirstObjectByType<NavMeshBaker>();

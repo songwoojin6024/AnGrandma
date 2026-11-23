@@ -16,7 +16,7 @@ public static class PlayerSetupTool
     const string AnimDir = "Assets/Hodaart/StylizedCharacterCollection1/Animations/";
     const string ControllerPath = "Assets/Animations/PlayerAnimator.controller";
 
-    [MenuItem("Tools/Grandma House/Setup Player (선택한 캐릭터)")]
+    [MenuItem("Tools/Grandma House/3. 캐릭터/Setup Player (선택한 캐릭터)")]
     static void Setup()
     {
         var go = Selection.activeGameObject;

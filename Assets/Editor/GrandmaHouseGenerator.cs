@@ -74,7 +74,7 @@ public static class GrandmaHouseGenerator
     static Material matWalls, matFloors, matWood, matPlaceholder, matGround;
     static readonly Dictionary<(int, int), (bool h, bool v)> vertexMarks = new Dictionary<(int, int), (bool h, bool v)>();
 
-    [MenuItem("Tools/Grandma House/Generate")]
+    [MenuItem("Tools/Grandma House/1. 집/Generate")]
     static void Generate()
     {
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;

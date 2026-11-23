@@ -13,7 +13,7 @@ using UnityEngine;
 /// </summary>
 public static class HierarchyOrganizer
 {
-    [MenuItem("Tools/Grandma House/Organize Hierarchy (정리)")]
+    [MenuItem("Tools/Grandma House/1. 집/Organize Hierarchy (정리)")]
     static void Organize()
     {
         var scene = EditorSceneManager.GetActiveScene();
@@ -47,7 +47,7 @@ public static class HierarchyOrganizer
     }
 
     // 다 바꾼 임시 상자는 지우고, 진짜 가구는 방별 폴더(Furniture/방이름)로 모음. 위치는 그대로
-    [MenuItem("Tools/Grandma House/Clean Up Furniture (임시 상자 지우고 방별 정리)")]
+    [MenuItem("Tools/Grandma House/1. 집/Clean Up Furniture (임시 상자 지우고 방별 정리)")]
     static void CleanUpFurniture()
     {
         var scene = EditorSceneManager.GetActiveScene();

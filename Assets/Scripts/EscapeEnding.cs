@@ -1,0 +1,240 @@
+using System.Collections;
+using UnityEngine;
+using UnityEngine.AI;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+/// <summary>
+/// 탈출 엔딩 (흔들의자 엔딩)
+///  1) 현관을 나가 몇 걸음 걸으면 1~2걸음 사이에 화면이 검게 바뀜
+///  2) 텅 빈 거실, 흔들의자가 혼자 천천히 흔들림
+///  3) 지팡이를 잃은 할머니가 비틀거리며 들어와 의자에 털썩 앉음 → 의자가 크게 흔들림
+///  4) "삐걱... 흔들의자가 다시 움직인다."  → 화면이 어두워지고 YOU ESCAPED → 메인 메뉴
+/// EscapeZone 이 EscapeEnding.Play(player) 로 시작.
+/// </summary>
+public class EscapeEnding : MonoBehaviour
+{
+    public static bool Playing { get; private set; }
+
+    const string MainMenuScene = "MainMenu";
+
+    FirstPersonController player;
+    Canvas canvas;
+    Image fade;
+    Text endText;
+
+    public static void Play(FirstPersonController p)
+    {
+        if (Playing) return;
+        Playing = true;
+        var go = new GameObject("EscapeEnding");
+        var e = go.AddComponent<EscapeEnding>();
+        e.player = p;
+        e.StartCoroutine(e.Run());
+    }
+
+    void OnDestroy() { Playing = false; }
+
+    IEnumerator Run()
+    {
+        GrandmaAI.EndGame();   // 할머니 멈춤, 심장소리 끊김
+        BuildUI();
+
+        // 1) 아직 걸을 수 있는 채로 1~2걸음 동안 화면이 검게
+        yield return Fade(0f, 1f, 0.9f);
+
+        if (player != null)
+        {
+            player.enabled = false;
+            foreach (var c in player.GetComponentsInChildren<Camera>(true)) c.enabled = false;
+            foreach (var l in player.GetComponentsInChildren<AudioListener>(true)) l.enabled = false;
+        }
+        HideHud();
+
+        var grandma = GrandmaAI.Instance;
+        var chair = FindFirstObjectByType<RockingChair>();
+        if (grandma == null || grandma.seatPoint == null)
+        {
+            yield return EndCard();
+            yield break;
+        }
+
+        // 2) 의자 정면에서 비스듬히 비추는 카메라 (처음 버전 각도)
+        Transform seat = grandma.seatPoint;
+        Vector3 seatFwd = Vector3.ProjectOnPlane(seat.forward, Vector3.up).normalized;
+        Vector3 seatRight = Vector3.Cross(Vector3.up, seatFwd);
+
+        Vector3 look = seat.position + Vector3.up * 0.55f;
+        Vector3 camDir = (seatFwd - seatRight * 0.45f).normalized;
+        float camDist = 2.8f;
+        if (Physics.Raycast(look, camDir, out RaycastHit hit, camDist + 0.3f, ~0, QueryTriggerInteraction.Ignore))
+            camDist = Mathf.Max(1.4f, hit.distance - 0.3f);
+        Vector3 camStart = look + camDir * camDist + Vector3.up * 0.55f;
+        Vector3 camEnd = look + camDir * (camDist - 0.5f) + Vector3.up * 0.45f;   // 천천히 다가감
+
+        // 할머니는 화면 오른쪽(카메라 쪽으로 조금 앞)에서 출발 → 등을 보이며 의자 쪽으로 걸어감
+        Vector3 camRight = Vector3.Cross(Vector3.up, -camDir).normalized;   // 카메라 기준 오른쪽
+        Vector3 rightSide = new Vector3(seat.position.x, seat.position.y, seat.position.z) + camRight * 3.2f + camDir * 1.0f;
+        Vector3 start = grandma.EndingStartPoint(rightSide, camDir);
+
+        var camGo = new GameObject("EndingCamera", typeof(Camera), typeof(AudioListener));
+        var cam = camGo.GetComponent<Camera>();
+        cam.fieldOfView = 50f;
+        cam.nearClipPlane = 0.05f;
+        camGo.transform.position = camStart;
+        camGo.transform.LookAt(look);
+        StartCoroutine(Dolly(camGo.transform, camStart, camEnd, look, 16f));
+
+        grandma.PrepareEnding(start, seat.position);
+
+        // 텅 빈 의자가 혼자 흔들리는 장면
+        yield return Fade(1f, 0f, 1.4f);
+        yield return new WaitForSeconds(2.5f);
+
+        // 3) 할머니가 비틀거리며 들어와 털썩 앉음
+        bool sat = false;
+        grandma.StartCoroutine(grandma.EndingWalkAndSit(() => sat = true));
+        float wait = 0f;
+        while (!sat && wait < 15f) { wait += Time.deltaTime; yield return null; }
+
+        if (chair != null) StartCoroutine(BigRock(chair));
+        yield return new WaitForSeconds(0.9f);
+
+        // 4) 문구 → 어두워짐 → YOU ESCAPED
+        string msg = string.IsNullOrEmpty(grandma.sitDownMessage) ? "삐걱... 흔들의자가 다시 움직인다." : grandma.sitDownMessage;
+        AmbientMessage.Show(msg);
+        yield return new WaitForSeconds(3.5f);
+        yield return Fade(0f, 1f, 2f);   // 문구는 검은 화면 위에 남았다가 사라짐
+        yield return new WaitForSeconds(2.2f);
+        yield return EndCard();
+    }
+
+    IEnumerator EndCard()
+    {
+        fade.color = Color.black;
+        endText.gameObject.SetActive(true);
+        for (float t = 0f; t < 1.5f; t += Time.unscaledDeltaTime)
+        {
+            SetTextAlpha(Mathf.SmoothStep(0f, 1f, t / 1.5f));
+            endText.rectTransform.localScale = Vector3.one * Mathf.Lerp(1.08f, 1f, t / 1.5f);
+            yield return null;
+        }
+        SetTextAlpha(1f);
+        yield return new WaitForSecondsRealtime(2.8f);
+        for (float t = 0f; t < 1.2f; t += Time.unscaledDeltaTime) { SetTextAlpha(1f - t / 1.2f); yield return null; }
+        SetTextAlpha(0f);
+        yield return new WaitForSecondsRealtime(0.4f);
+        LoadMainMenu();
+    }
+
+    void SetTextAlpha(float a)
+    {
+        var c = endText.color; c.a = a; endText.color = c;
+        foreach (var t in endText.GetComponentsInChildren<Text>()) { var cc = t.color; cc.a = a * (t == endText ? 1f : 0.8f); t.color = cc; }
+    }
+
+    // 앉을 때 의자가 조금 더 크게 흔들렸다가 원래대로 (속도는 그대로)
+    static IEnumerator BigRock(RockingChair chair)
+    {
+        float baseAngle = chair.angle;
+        for (float t = 0f; t < 3f; t += Time.deltaTime)
+        {
+            float k = 1f - t / 3f;
+            chair.angle = baseAngle * (1f + 0.6f * k * k);
+            yield return null;
+        }
+        chair.angle = baseAngle;
+    }
+
+    static IEnumerator Dolly(Transform cam, Vector3 from, Vector3 to, Vector3 look, float time)
+    {
+        for (float t = 0f; t < time && cam != null; t += Time.deltaTime)
+        {
+            cam.position = Vector3.Lerp(from, to, Mathf.SmoothStep(0f, 1f, t / time));
+            cam.rotation = Quaternion.Slerp(cam.rotation, Quaternion.LookRotation(look - cam.position), Time.deltaTime * 4f);
+            yield return null;
+        }
+    }
+
+    IEnumerator Fade(float from, float to, float time)
+    {
+        for (float t = 0f; t < time; t += Time.unscaledDeltaTime)
+        {
+            fade.color = new Color(0f, 0f, 0f, Mathf.Lerp(from, to, Mathf.SmoothStep(0f, 1f, t / time)));
+            yield return null;
+        }
+        fade.color = new Color(0f, 0f, 0f, to);
+    }
+
+    // 인벤토리 칸, E 안내 등 화면 UI 숨기기 (엔딩 화면과 분위기 문구만 남김)
+    void HideHud()
+    {
+        foreach (var c in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+        {
+            if (c == canvas || c.isRootCanvas == false) continue;
+            if (c.GetComponentInParent<AmbientMessage>() != null) continue;
+            c.enabled = false;
+        }
+    }
+
+    void BuildUI()
+    {
+        var go = new GameObject("EndingCanvas", typeof(Canvas), typeof(CanvasScaler));
+        go.transform.SetParent(transform, false);
+        canvas = go.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 140;   // 분위기 문구(150) 는 이 위에 보이게
+        var scaler = go.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920, 1080);
+        scaler.matchWidthOrHeight = 0.5f;
+
+        var f = new GameObject("Fade", typeof(RectTransform), typeof(Image));
+        f.transform.SetParent(go.transform, false);
+        var fr = f.GetComponent<RectTransform>(); fr.anchorMin = Vector2.zero; fr.anchorMax = Vector2.one; fr.offsetMin = new Vector2(-40, -40); fr.offsetMax = new Vector2(40, 40);   // 화면보다 살짝 크게 (가장자리 줄 방지)
+        fade = f.GetComponent<Image>();
+        fade.color = new Color(0, 0, 0, 0);
+        fade.raycastTarget = false;
+
+        var font = Resources.Load<Font>("Fonts/Cinzel");
+        if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        endText = MakeText(go.transform, "YOU ESCAPED", font, 110, new Color(0.9f, 0.82f, 0.66f, 0f), new Vector2(0, 30));
+        var sub = MakeText(endText.transform, "with Grandma's cane", font, 40, new Color(0.65f, 0.58f, 0.48f, 0f), new Vector2(0, -110));
+        sub.rectTransform.anchorMin = sub.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+        endText.gameObject.SetActive(false);
+    }
+
+    static Text MakeText(Transform parent, string s, Font font, int size, Color c, Vector2 pos)
+    {
+        var go = new GameObject(s, typeof(RectTransform), typeof(Text));
+        go.transform.SetParent(parent, false);
+        var r = go.GetComponent<RectTransform>();
+        r.anchorMin = r.anchorMax = r.pivot = new Vector2(0.5f, 0.5f);
+        r.anchoredPosition = pos;
+        r.sizeDelta = new Vector2(1600, size * 1.6f);
+        var t = go.GetComponent<Text>();
+        t.font = font; t.text = s; t.fontSize = size; t.color = c;
+        t.alignment = TextAnchor.MiddleCenter;
+        t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        t.verticalOverflow = VerticalWrapMode.Overflow;
+        t.raycastTarget = false;
+        return t;
+    }
+
+    static void LoadMainMenu()
+    {
+        Time.timeScale = 1f;
+        if (Application.CanStreamedLevelBeLoaded(MainMenuScene)) { SceneManager.LoadScene(MainMenuScene); return; }
+#if UNITY_EDITOR
+        foreach (var guid in UnityEditor.AssetDatabase.FindAssets(MainMenuScene + " t:Scene"))
+        {
+            var path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+            if (System.IO.Path.GetFileNameWithoutExtension(path) != MainMenuScene) continue;
+            UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Single));
+            return;
+        }
+#endif
+        var scene = SceneManager.GetActiveScene();
+        SceneManager.LoadScene(scene.buildIndex >= 0 ? scene.buildIndex : 0);
+    }
+}

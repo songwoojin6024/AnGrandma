@@ -38,6 +38,18 @@ public class GrandmaAI : MonoBehaviour
 
     [Header("잠 / 순찰")]
     public Vector2 sleepTimeRange = new Vector2(25f, 50f);
+
+    [Header("분위기 문구 (비우면 안 뜸)")]
+    [Tooltip("의자에서 일어나 순찰을 시작할 때")]
+    public string patrolStartMessage = "...흔들의자 소리가 멈췄다.";
+    [Tooltip("순찰을 마치고 다시 의자에 앉을 때")]
+    public string sitDownMessage = "삐걱... 흔들의자가 다시 움직인다.";
+
+    [Tooltip("잡혔을 때 CAUGHT! 를 보여주는 시간(초). 그 다음 GAME OVER 화면")]
+    public float caughtShowTime = 2.5f;
+
+    [Tooltip("웅크리고(Ctrl) 움직일 때 발소리가 들리는 거리 (m). 아주 가까이 와야만 들림")]
+    public float crouchNoise = 0.8f;
     public int patrolPointCount = 4;
     public float calmSpeed = 0.9f;
 
@@ -67,6 +79,39 @@ public class GrandmaAI : MonoBehaviour
     public float hideCheckTime = 1.6f;
 
     public State Current { get; private set; } = State.Waking;   // Start 에서 잠들기 전까지는 아무것도 안 함
+    /// <summary>방금 전(0.5초 안)에 플레이어를 눈으로 봤는지 (심장소리용)</summary>
+    public bool SeesPlayer => Time.time - lastSeenTime < 0.5f;
+
+    /// <summary>탈출했거나 잡혀서 게임이 끝났는지. true 면 할머니는 멈추고 더 공격 안 함.</summary>
+    public static bool GameOver { get; private set; }
+
+    /// <summary>탈출 성공 등으로 게임을 끝낼 때 호출 → 할머니 그 자리에 멈춤</summary>
+    public static void EndGame()
+    {
+        GameOver = true;
+        if (Instance != null) Instance.Freeze();
+    }
+
+    void Freeze()
+    {
+        StopAllCoroutines();
+        if (agent != null && agent.enabled) { agent.isStopped = true; agent.velocity = Vector3.zero; }
+        if (anim != null) anim.SetFloat(SpeedHash, 0f);
+    }
+
+#if UNITY_EDITOR
+    // 에디터에서 할머니에 심장소리(Heartbeat) 컴포넌트를 자동으로 붙여서 Inspector 에서 값 조절 가능하게
+    void OnValidate()
+    {
+        if (Application.isPlaying || GetComponent<Heartbeat>() != null) return;
+        UnityEditor.EditorApplication.delayCall += () =>
+        {
+            if (this == null || GetComponent<Heartbeat>() != null) return;
+            if (UnityEditor.PrefabUtility.IsPartOfPrefabAsset(this)) return;
+            UnityEditor.Undo.AddComponent<Heartbeat>(gameObject);
+        };
+    }
+#endif
     public bool IsAngry { get; private set; }
 
     NavMeshAgent agent;
@@ -81,6 +126,8 @@ public class GrandmaAI : MonoBehaviour
     void Awake()
     {
         Instance = this;
+        GameOver = false;
+        if (GetComponent<Heartbeat>() == null) gameObject.AddComponent<Heartbeat>();   // 심장소리
         agent = GetComponent<NavMeshAgent>();
         anim = GetComponentInChildren<Animator>();
         anim.applyRootMotion = false;
@@ -97,6 +144,34 @@ public class GrandmaAI : MonoBehaviour
         eyeLight.shadows = LightShadows.None;
         eyeLight.transform.SetParent(transform, false);
         eyeLight.enabled = false;
+
+        // 화나기 전(기본) 모습 기억 → 엔딩에서 되돌리기용
+        calmScale = transform.localScale;
+        foreach (var r in GetComponentsInChildren<SkinnedMeshRenderer>())
+            foreach (var m in r.materials)
+                calmLook.Add((m, m.HasProperty("_BaseMap") ? m.GetTexture("_BaseMap") : null,
+                                 m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : null));
+    }
+
+    Vector3 calmScale;
+    readonly List<(Material mat, Texture baseMap, Texture mainTex)> calmLook = new List<(Material, Texture, Texture)>();
+    readonly Dictionary<Light, Color> calmLightColors = new Dictionary<Light, Color>();
+
+    /// <summary>화나기 전 기본 모습으로 되돌림 (텍스처, 빨간 눈, 크기, 집 조명 색)</summary>
+    void RevertToCalm()
+    {
+        IsAngry = false;
+        eyeLight.enabled = false;
+        foreach (var (m, baseMap, mainTex) in calmLook)
+        {
+            if (m == null) continue;
+            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", baseMap);
+            if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", mainTex);
+            if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", Color.black);
+            m.DisableKeyword("_EMISSION");
+        }
+        transform.localScale = calmScale;
+        foreach (var kv in calmLightColors) if (kv.Key != null) { kv.Key.color = kv.Value; kv.Key.enabled = true; }
     }
 
     void Start()
@@ -112,9 +187,90 @@ public class GrandmaAI : MonoBehaviour
     }
 
     bool wasFrozen;
+    bool endingActive;   // 탈출 엔딩 연출 중 (Update 가 걷기를 막지 않게)
+
+    // ------------------------------------------------------------------ 탈출 엔딩 (EscapeEnding 이 사용)
+    /// <summary>
+    /// 엔딩에서 할머니가 걸어 들어올 시작 위치: preferred(카메라 뒤쪽) 근처에서
+    /// 의자까지 걸어갈 수 있는 곳 → 카메라에 등을 보인 채로 의자 쪽으로 걸어감
+    /// </summary>
+    public Vector3 EndingStartPoint(Vector3 preferred, Vector3 sideDir)
+    {
+        Vector3 approach = SeatApproach();
+        var path = new NavMeshPath();
+        foreach (float toward in new[] { 0f, 0.15f, 0.3f, 0.45f })
+        foreach (float sideOff in new[] { 0f, 0.6f, -0.6f, 1.2f, -1.2f })
+        {
+            Vector3 p = Vector3.Lerp(preferred, approach, toward) + sideDir * sideOff;
+            if (!NavMesh.SamplePosition(p, out NavMeshHit hit, 0.8f, NavMesh.AllAreas) || !IsInsideHouse(hit.position)) continue;
+            if (Vector3.Distance(hit.position, approach) < 1.8f) continue;
+            if (!NavMesh.CalculatePath(hit.position, approach, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete) continue;
+            float len = 0f;
+            for (int i = 1; i < path.corners.Length; i++) len += Vector3.Distance(path.corners[i - 1], path.corners[i]);
+            if (len < 7f) return hit.position;
+        }
+        Vector3 f = approach + Vector3.ProjectOnPlane(seatPoint.forward, Vector3.up).normalized * 2.5f;
+        return NavMesh.SamplePosition(f, out NavMeshHit h2, 2f, NavMesh.AllAreas) ? h2.position : approach;
+    }
+
+    /// <summary>엔딩 준비: 지팡이 숨기고 시작 위치에 의자 쪽을 보고 서 있게</summary>
+    public void PrepareEnding(Vector3 start, Vector3 lookAt)
+    {
+        endingActive = true;
+        StopAllCoroutines();
+        RevertToCalm();                                         // 화나기 전 기본 할머니 모습
+        if (weaponCane != null) weaponCane.SetActive(false);   // 지팡이를 잃었으니 빈손
+        anim.speed = 1f;
+        Vector3 dir = Vector3.ProjectOnPlane(lookAt - start, Vector3.up);
+        transform.rotation = dir.sqrMagnitude > 0.001f ? Quaternion.LookRotation(dir) : transform.rotation;
+        agent.enabled = true;
+        agent.Warp(start);
+        agent.isStopped = true;
+        anim.SetFloat(SpeedHash, 0f);
+        anim.CrossFadeInFixedTime("Locomotion", 0.1f);
+    }
+
+    /// <summary>엔딩: 비틀거리며 의자로 걸어와 털썩 앉음. 앉으면 onSat 호출, 그 뒤로는 의자를 따라 흔들림</summary>
+    public IEnumerator EndingWalkAndSit(System.Action onSat)
+    {
+        agent.isStopped = false;
+        agent.SetDestination(SeatApproach());
+        float t = 0f;
+        while (agent.pathPending || agent.remainingDistance > 0.25f)
+        {
+            t += Time.deltaTime;
+            agent.speed = 0.45f + 0.3f * Mathf.Abs(Mathf.Sin(t * 2.2f));   // 비틀비틀 (빨랐다 느렸다)
+            anim.SetFloat(SpeedHash, agent.velocity.magnitude, 0.1f, Time.deltaTime);
+            if (t > 12f) break;
+            yield return null;
+        }
+        agent.isStopped = true;
+        agent.enabled = false;
+        anim.SetFloat(SpeedHash, 0f);
+
+        // 의자를 등지고 돌아섬
+        Quaternion r0 = transform.rotation;
+        Quaternion r1 = Quaternion.LookRotation(Vector3.ProjectOnPlane(seatPoint.forward, Vector3.up));
+        for (float k = 0f; k < 0.6f; k += Time.deltaTime) { transform.rotation = Quaternion.Slerp(r0, r1, k / 0.6f); yield return null; }
+
+        // 털썩
+        Current = State.Sleeping;
+        anim.CrossFadeInFixedTime("Sitting", 0.25f);
+        Vector3 p0 = transform.position; r0 = transform.rotation;
+        for (float k = 0f; k < 0.35f; k += Time.deltaTime)
+        {
+            float e = k / 0.35f; e *= e;
+            transform.SetPositionAndRotation(Vector3.Lerp(p0, seatPoint.position, e), Quaternion.Slerp(r0, seatPoint.rotation, e));
+            yield return null;
+        }
+        onSat?.Invoke();
+        while (true) { SnapToSeat(); yield return null; }   // 흔들의자와 같이 흔들림
+    }
 
     void Update()
     {
+        if (GameOver) { if (!endingActive && agent.enabled) agent.isStopped = true; return; }
+
         // 플레이어가 장롱/침대에 들어가고 나오는 연출 중에는 할머니도 그 자리에 멈춤
         if (HidingSpot.AnyBusy)
         {
@@ -158,7 +314,11 @@ public class GrandmaAI : MonoBehaviour
         SnapToSeat();   // 흔들의자를 따라 같이 흔들림
         if (DetectPlayer(sleepHearing, false, out Vector3 pos)) { Alert(pos); return; }
         timer -= Time.deltaTime;
-        if (timer <= 0f) StartCoroutine(StandUpThen(BeginPatrol));
+        if (timer <= 0f)
+        {
+            if (!IsAngry && !string.IsNullOrEmpty(patrolStartMessage)) AmbientMessage.Show(patrolStartMessage);
+            StartCoroutine(StandUpThen(BeginPatrol));
+        }
     }
 
     void BeginPatrol()
@@ -186,7 +346,11 @@ public class GrandmaAI : MonoBehaviour
     void UpdateReturning()
     {
         if (DetectPlayer(1f, true, out Vector3 pos)) { Alert(pos); return; }
-        if (!agent.pathPending && agent.remainingDistance < 0.3f) EnterSleep();
+        if (!agent.pathPending && agent.remainingDistance < 0.3f)
+        {
+            EnterSleep();
+            if (!IsAngry && !string.IsNullOrEmpty(sitDownMessage)) AmbientMessage.Show(sitDownMessage);
+        }
     }
 
     void UpdateChasing()
@@ -245,7 +409,7 @@ public class GrandmaAI : MonoBehaviour
     void UpdateCheckingSpot()
     {
         if (DetectPlayer(1f, true, out Vector3 pos)) { EndCheck(); lastKnown = pos; Current = State.Chasing; return; }
-        bool bed = checkSpot.kind == HidingSpot.Kind.UnderBed && kneelDuration > 0f;
+        bool bed = checkSpot.IsLow && kneelDuration > 0f;   // 침대 밑 / 식탁 밑은 무릎 꿇고 확인
         if (!checkArrived)
         {
             if (agent.pathPending || agent.remainingDistance > 0.4f) return;
@@ -415,6 +579,7 @@ public class GrandmaAI : MonoBehaviour
         var list = new List<Light>();
         var root = GameObject.Find("Lights");
         if (root != null) list.AddRange(root.GetComponentsInChildren<Light>());
+        foreach (var l in list) if (!calmLightColors.ContainsKey(l)) calmLightColors[l] = l.color;
         if (start) StartCoroutine(Flicker(list));
         return list;
     }
@@ -434,6 +599,7 @@ public class GrandmaAI : MonoBehaviour
 
     IEnumerator AttackRoutine()
     {
+        if (GameOver) yield break;
         Current = State.Attacking;
         agent.isStopped = true;
         anim.CrossFadeInFixedTime("Attack", 0.1f);
@@ -451,7 +617,9 @@ public class GrandmaAI : MonoBehaviour
 
     void Caught()
     {
-        foreach (var p in FindObjectsByType<FirstPersonController>(FindObjectsSortMode.None)) p.enabled = false;
+        if (GameOver) return;
+        GameOver = true;
+        foreach (var p in FindObjectsByType<FirstPersonController>(FindObjectsSortMode.None)) p.Die();   // 쓰러지는 동작 + 조작 끄기
         var c = new GameObject("CaughtCanvas", typeof(Canvas), typeof(CanvasScaler)).GetComponent<Canvas>();
         c.renderMode = RenderMode.ScreenSpaceOverlay; c.sortingOrder = 300;
         var bg = new GameObject("BG", typeof(RectTransform), typeof(Image));
@@ -469,12 +637,9 @@ public class GrandmaAI : MonoBehaviour
 
     IEnumerator Reload()
     {
-        yield return new WaitForSeconds(3f);
-        var scene = SceneManager.GetActiveScene();
-        if (scene.buildIndex >= 0) SceneManager.LoadScene(scene.buildIndex);
-#if UNITY_EDITOR
-        else UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(scene.path, new LoadSceneParameters(LoadSceneMode.Single));
-#endif
+        // CAUGHT! 를 잠깐 보여준 뒤 GAME OVER (CONTINUE? YES / NO) 화면
+        yield return new WaitForSecondsRealtime(caughtShowTime);
+        GameOverScreen.Show();
     }
 
     // ------------------------------------------------------------------ 감지
@@ -503,8 +668,8 @@ public class GrandmaAI : MonoBehaviour
                 bool calmRun = p.IsRunning && !IsAngry;
                 if (calmRun && RunTime(p) >= runAlertTime) { pos = p.transform.position; return true; }
 
-                bool slow = p.CurrentSpeed <= p.slowSpeed + 0.01f;
-                float noise = calmRun ? walkNoise : p.IsRunning ? runNoise : slow ? slowNoise : walkNoise;
+                bool slow = p.IsCrouching || p.CurrentSpeed <= p.slowSpeed + 0.01f;
+                float noise = calmRun ? walkNoise : p.IsRunning ? runNoise : p.IsCrouching ? crouchNoise : slow ? slowNoise : walkNoise;
                 float scale = slow ? hearingScale : 1f;   // 자고 있을 때 줄어드는 건 살금살금만
                 if (!clear) noise *= wallDamping;
                 if (dist < noise * scale) { pos = p.transform.position; return true; }
@@ -540,7 +705,8 @@ public class GrandmaAI : MonoBehaviour
         foreach (var h in Physics.RaycastAll(from, dir.normalized, dir.magnitude, ~0, QueryTriggerInteraction.Ignore))
         {
             if (h.collider.transform.IsChildOf(transform) || h.collider.transform.IsChildOf(player)) continue;
-            if (h.collider.GetComponentInParent<Door>() is Door d && d.IsOpen) continue;
+            // 문짝은 열려 있어도 시선이 문짝에 직접 막히면 안 보임 (열린 문 뒤에 숨기 가능).
+            // 열린 출입구로 보는 건 문짝에 안 닿으니까 그대로 보임.
             return false;
         }
         return true;
