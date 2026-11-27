@@ -131,7 +131,8 @@ public class DoorInteractor : MonoBehaviour
             else if (targetSpot != null) { promptLabel.text = hideText; world = targetSpot.Center; }
             else if (targetDoor.locked)
             {
-                promptLabel.text = Inventory.Instance != null && Inventory.Instance.Has(targetDoor.keyId) ? unlockText : lockedText;
+                var sel = Inventory.Instance != null ? Inventory.Instance.SelectedItem : null;
+                promptLabel.text = sel != null && sel.id == targetDoor.keyId ? unlockText : lockedText;   // 열쇠를 손에 들고 있을 때만 Unlock
                 world = targetDoor.HandlePosition;
             }
             else { promptLabel.text = targetDoor.IsOpen ? closeText : openText; world = targetDoor.HandlePosition; }

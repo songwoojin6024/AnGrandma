@@ -88,6 +88,9 @@ public class FirstPersonController : MonoBehaviour
             cameraRootBase = cameraRoot.localPosition;
         }
 
+        if (GetComponent<Footsteps>() == null) gameObject.AddComponent<Footsteps>();   // 발소리
+        if (GetComponent<HeldItem>() == null) gameObject.AddComponent<HeldItem>();   // 손에 든 아이템
+        if (GetComponent<FloorLayer>() == null) gameObject.AddComponent<FloorLayer>();   // 2층에선 1층 전등 빛 안 받게
         bodyRenderers = GetComponentsInChildren<SkinnedMeshRenderer>();
         SetBodyVisible(false);
 

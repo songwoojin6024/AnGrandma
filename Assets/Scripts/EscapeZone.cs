@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// 현관 바깥쪽. 진짜 지팡이를 가진 채로 문 밖으로 몇 걸음 나가면 탈출 성공 → 흔들의자 엔딩(EscapeEnding).
-/// (현관 문 두 짝은 Door 의 locked 로 잠겨 있고, 각각 현관 열쇠 1개로 열림)
+/// (현관 문 두 짝은 Door 의 locked 로 잠겨 있고, 각각 현관 열쇠 1개로 열림. 두 짝 다 열어야 나갈 수 있음)
 /// </summary>
 public class EscapeZone : MonoBehaviour
 {
@@ -15,6 +15,20 @@ public class EscapeZone : MonoBehaviour
 
     bool done;
     float msgCooldown;
+    Door[] frontDoors;   // 처음에 잠겨 있던 문 = 현관 두 짝
+
+    void Start()
+    {
+        var list = new System.Collections.Generic.List<Door>();
+        foreach (var d in FindObjectsByType<Door>(FindObjectsSortMode.None)) if (d.locked) list.Add(d);
+        frontDoors = list.ToArray();
+    }
+
+    bool BothDoorsUnlocked()
+    {
+        foreach (var d in frontDoors) if (d != null && d.locked) return false;
+        return true;
+    }
 
     void Update()
     {
@@ -28,6 +42,11 @@ public class EscapeZone : MonoBehaviour
             if (along < 0f || along > depth + 3f || Mathf.Abs(side) > width) continue;
 
             var inv = Inventory.EnsureExists();
+            if (!BothDoorsUnlocked())
+            {
+                if (msgCooldown <= 0f) { Inventory.Toast("I have to unlock both doors first!"); msgCooldown = 3f; }
+                continue;
+            }
             if (inv.Has("cane_real"))
             {
                 if (along >= endingStartDistance) { done = true; EscapeEnding.Play(p); return; }

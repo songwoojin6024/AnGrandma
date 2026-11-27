@@ -13,6 +13,9 @@ public class ItemPickup : MonoBehaviour
     [Tooltip("집으면 할머니가 알아챔 (지팡이)")]
     public bool alertsGrandma;
 
+    // 2층에 놓인 아이템은 1층 전등 빛을 안 받게
+    void Start() { FloorLayer.Apply(gameObject); }
+
     public Vector3 PromptPosition
     {
         get
@@ -26,8 +29,18 @@ public class ItemPickup : MonoBehaviour
 
     public void PickUp()
     {
+        // 손전등: 인벤토리 칸에 안 넣고 바로 왼손에 듦
+        if (itemId == Flashlight.ItemId)
+        {
+            Flashlight.Owned = true;
+            HeldItem.RegisterTemplate(itemId, gameObject);
+            Inventory.Toast("Picked up: " + displayName);
+            Destroy(gameObject);
+            return;
+        }
         var inv = Inventory.EnsureExists();
         if (!inv.Add(new Inventory.Item { id = itemId, displayName = displayName, icon = icon, description = description })) return;
+        HeldItem.RegisterTemplate(itemId, gameObject);   // 손에 들 때 쓸 모양 복사
         if (alertsGrandma && GrandmaAI.Instance != null) GrandmaAI.Instance.Alert(transform.position);
         Destroy(gameObject);
     }

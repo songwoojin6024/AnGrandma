@@ -36,9 +36,8 @@ public static class EscapeSetupTool
         }
 
         // 1-2) 냉장고 문 (본체와 분리된 앞판을 문으로 + 문 안쪽에 열쇠 자리)
+        // 냉장고는 안 열리는 상태로 두기로 함 → 다시 눌러도 냉장고는 건드리지 않음
         int fridges = 0;
-        foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude))
-            if (t.name.ToLower().Contains("fridge") && t.name.Contains("(Model)") && SetupFridge(t)) fridges++;
 
         // 2) 현관 문 잠그기
         var boy = Object.FindFirstObjectByType<FirstPersonController>();

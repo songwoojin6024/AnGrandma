@@ -16,6 +16,10 @@ public class EscapeEnding : MonoBehaviour
 {
     public static bool Playing { get; private set; }
 
+    // 엔딩 장면 밝기 (1 = 그대로). 낮을수록 어둡고, 의자 근처만 촛불처럼 은은하게
+    const float EndingLightScale = 0.3f;
+    const float EndingVignette = 0.75f;
+
     const string MainMenuScene = "MainMenu";
 
     FirstPersonController player;
@@ -61,6 +65,7 @@ public class EscapeEnding : MonoBehaviour
 
         // 2) 의자 정면에서 비스듬히 비추는 카메라 (처음 버전 각도)
         Transform seat = grandma.seatPoint;
+        DarkenScene(seat.position);
         Vector3 seatFwd = Vector3.ProjectOnPlane(seat.forward, Vector3.up).normalized;
         Vector3 seatRight = Vector3.Cross(Vector3.up, seatFwd);
 
@@ -107,6 +112,55 @@ public class EscapeEnding : MonoBehaviour
         yield return Fade(0f, 1f, 2f);   // 문구는 검은 화면 위에 남았다가 사라짐
         yield return new WaitForSeconds(2.2f);
         yield return EndCard();
+    }
+
+    // 엔딩은 어둡게: 모든 조명 / 주변광을 낮추고, 의자 위에만 작은 불빛 + 화면 가장자리 어둡게
+    void DarkenScene(Vector3 seatPos)
+    {
+        foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+            l.intensity *= EndingLightScale;
+        RenderSettings.ambientIntensity *= EndingLightScale;
+        RenderSettings.ambientLight *= EndingLightScale;
+        RenderSettings.ambientSkyColor *= EndingLightScale;
+        RenderSettings.ambientEquatorColor *= EndingLightScale;
+        RenderSettings.ambientGroundColor *= EndingLightScale;
+        RenderSettings.reflectionIntensity *= EndingLightScale;
+
+        var lg = new GameObject("EndingCandle");
+        lg.transform.position = seatPos + Vector3.up * 1.9f;
+        var candle = lg.AddComponent<Light>();
+        candle.type = LightType.Point;
+        candle.color = new Color(1f, 0.62f, 0.32f);
+        candle.range = 3.2f;
+        candle.intensity = 1.6f;
+        candle.shadows = LightShadows.Soft;
+        lg.AddComponent<LightFlicker>().interval = new Vector2(4f, 10f);
+
+        // 화면 가장자리 어둡게 (페이드 아래)
+        var v = new GameObject("Vignette", typeof(RectTransform), typeof(RawImage));
+        v.transform.SetParent(canvas.transform, false);
+        v.transform.SetSiblingIndex(0);
+        var vr = v.GetComponent<RectTransform>();
+        vr.anchorMin = Vector2.zero; vr.anchorMax = Vector2.one;
+        vr.offsetMin = new Vector2(-40, -40); vr.offsetMax = new Vector2(40, 40);
+        var vi = v.GetComponent<RawImage>();
+        vi.texture = MakeVignette(256);
+        vi.color = new Color(1, 1, 1, EndingVignette);
+        vi.raycastTarget = false;
+    }
+
+    static Texture2D MakeVignette(int size)
+    {
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            float dx = (x + 0.5f) / size - 0.5f, dy = (y + 0.5f) / size - 0.5f;
+            float d = Mathf.Sqrt(dx * dx + dy * dy) / 0.7071f;
+            tex.SetPixel(x, y, new Color(0, 0, 0, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 1f, d))));
+        }
+        tex.Apply();
+        return tex;
     }
 
     IEnumerator EndCard()

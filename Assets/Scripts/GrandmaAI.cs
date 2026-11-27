@@ -61,15 +61,17 @@ public class GrandmaAI : MonoBehaviour
 
     [Header("감지")]
     public float runNoise = 12f;
-    public float walkNoise = 6f;
+    public float walkNoise = 8f;
     public float slowNoise = 1.5f;
     [Tooltip("벽 너머 소리는 이만큼 줄어듦")]
-    public float wallDamping = 0.6f;
+    public float wallDamping = 0.5f;
+    [Tooltip("화났을 때 뛰는 소리가 벽 너머로 들리는 거리 (m). 다른 소리는 Wall Damping 비율")]
+    public float runWallNoise = 8f;
     [Tooltip("자고 있을 때 듣는 범위 배율")]
     public float sleepHearing = 0.5f;
     public float viewDistance = 12f;
     public float viewAngle = 55f;
-    [Tooltip("화나기 전: 이 시간(초) 이상 계속 뛰면 집 어디서든 들킴")]
+    [Tooltip("이 시간(초) 이상 계속 뛰면 집 어디서든 바로 들킴 (화나기 전/후 모두)")]
     public float runAlertTime = 2f;
 
     [Header("숨는 곳 수색 (화난 상태)")]
@@ -77,6 +79,12 @@ public class GrandmaAI : MonoBehaviour
     [Range(0f, 1f)] public float hideCheckChance = 0.5f;
     public float hideCheckRadius = 7f;
     public float hideCheckTime = 1.6f;
+
+    [Header("화난 순찰 (방 골고루)")]
+    [Tooltip("집을 이 크기(m) 칸으로 나눠서, 아직 안 간 칸부터 돌아다님. 다 돌면 랜덤")]
+    public float sweepCellSize = 4f;
+    [Tooltip("이 거리(m) 안으로 지나가면 그 칸은 '가 봤음'")]
+    public float sweepVisitRadius = 2f;
 
     public State Current { get; private set; } = State.Waking;   // Start 에서 잠들기 전까지는 아무것도 안 함
     /// <summary>방금 전(0.5초 안)에 플레이어를 눈으로 봤는지 (심장소리용)</summary>
@@ -119,6 +127,8 @@ public class GrandmaAI : MonoBehaviour
     Transform head;
     float timer;
     Vector3 lastKnown;
+    float rushEnd;
+    bool rushing;   // 놓친 직후(또는 소리 듣고) 마지막 위치까지 추격 속도로 달려가는 중
     readonly Queue<Vector3> patrolQueue = new Queue<Vector3>();
     Light eyeLight;
     static readonly int SpeedHash = Animator.StringToHash("Speed");
@@ -128,6 +138,9 @@ public class GrandmaAI : MonoBehaviour
         Instance = this;
         GameOver = false;
         if (GetComponent<Heartbeat>() == null) gameObject.AddComponent<Heartbeat>();   // 심장소리
+        if (GetComponent<Footsteps>() == null) gameObject.AddComponent<Footsteps>();   // 발소리
+        if (GetComponent<AmbientDrone>() == null) gameObject.AddComponent<AmbientDrone>();   // 화나기 전 배경 소리
+        if (GetComponent<FloorLayer>() == null) gameObject.AddComponent<FloorLayer>();   // 2층에선 1층 전등 빛 안 받게
         agent = GetComponent<NavMeshAgent>();
         anim = GetComponentInChildren<Animator>();
         anim.applyRootMotion = false;
@@ -142,6 +155,7 @@ public class GrandmaAI : MonoBehaviour
         eyeLight.range = 1.2f;
         eyeLight.intensity = 0.8f;
         eyeLight.shadows = LightShadows.None;
+        FloorLayer.LightAllFloors(eyeLight);   // 2층에서도 얼굴 빛 보이게
         eyeLight.transform.SetParent(transform, false);
         eyeLight.enabled = false;
 
@@ -187,6 +201,88 @@ public class GrandmaAI : MonoBehaviour
     }
 
     bool wasFrozen;
+
+    // ------------------------------------------------------------------ 달걀 맞음
+    [Header("달걀")]
+    [Tooltip("얼굴에 달걀 맞으면 멈춰 있는 시간 (초)")]
+    public float eggStunTime = 3.5f;
+    [Tooltip("얼굴에 맞았을 때 신음 소리 (Resources 안 경로)")]
+    public string hurtSoundPath = "Audio/GrandmaHurt";
+    [Range(0f, 1f)] public float hurtVolume = 0.9f;
+    AudioSource hurtSrc;
+    float stunUntil;
+    public bool IsStunned => stunUntil > 0f;
+    public Transform Head => head;
+
+    /// <summary>
+    /// 달걀에 맞았을 때 (EggProjectile 이 호출).
+    /// 얼굴: 걷거나 쫓는 중이면 잠깐 멈춤(얼굴 잡고 아파함) → 그 뒤 던진 곳으로 달려옴.
+    /// 몸 / 앉아 있을 때: 멈추지 않고 던진 곳을 알아챔.
+    /// </summary>
+    public void HitByEgg(bool headHit, Vector3 thrownFrom)
+    {
+        if (GameOver) return;
+        lastKnown = thrownFrom;
+        if (headHit) PlayHurt();   // 얼굴에 맞으면 항상 신음 소리 (맞혔다는 걸 알 수 있게)
+        // 걷기 / 추격 / 찾기 / 숨는 곳 확인 중이면 멈춤 (앉아 있거나, 화내는 연출 / 공격 중엔 멈추지 않고 알아채기만)
+        bool walking = agent.enabled && (Current == State.Patrolling || Current == State.Returning ||
+                                         Current == State.Chasing || Current == State.Searching || Current == State.CheckingSpot);
+        if (headHit && walking)
+        {
+            if (Current == State.CheckingSpot) { EndCheck(); Current = State.Searching; }
+            stunUntil = Time.time + eggStunTime;
+            agent.isStopped = true;
+            agent.velocity = Vector3.zero;
+            anim.SetFloat(SpeedHash, 0f);
+            int hitState = Animator.StringToHash("HeadHit");   // 얼굴 잡는 애니메이션이 있으면 재생
+            if (anim.HasState(0, hitState)) anim.CrossFadeInFixedTime(hitState, 0.1f);
+            return;
+        }
+        Alert(thrownFrom);
+    }
+
+    void PlayHurt()
+    {
+        if (hurtSrc == null)
+        {
+            var clip = Resources.Load<AudioClip>(hurtSoundPath);
+            if (clip == null) return;
+            var go = new GameObject("HurtVoice");
+            go.transform.SetParent(head != null ? head : transform, false);
+            hurtSrc = go.AddComponent<AudioSource>();
+            hurtSrc.clip = clip;
+            hurtSrc.playOnAwake = false;
+            hurtSrc.spatialBlend = 1f;   // 할머니 위치에서 들림
+            hurtSrc.rolloffMode = AudioRolloffMode.Linear;
+            hurtSrc.minDistance = 2f;
+            hurtSrc.maxDistance = 25f;
+        }
+        hurtSrc.pitch = Random.Range(0.93f, 1.05f);
+        hurtSrc.PlayOneShot(hurtSrc.clip, hurtVolume);
+    }
+
+    // 멈춤이 끝나면: 화나기 전이면 화내고, 화난 상태면 던진 곳으로 달려감
+    bool UpdateStun()
+    {
+        if (stunUntil <= 0f) return false;
+        if (Time.time < stunUntil)
+        {
+            agent.isStopped = true;
+            anim.SetFloat(SpeedHash, 0f, 0.1f, Time.deltaTime);
+            return true;
+        }
+        stunUntil = 0f;
+        agent.isStopped = false;
+        if (anim.HasState(0, Animator.StringToHash("HeadHit"))) anim.CrossFadeInFixedTime("Locomotion", 0.25f);
+        if (!IsAngry) { Alert(lastKnown); return true; }
+        Current = State.Searching;
+        timer = searchTime;
+        rushing = true;
+        rushEnd = Time.time + 10f;
+        agent.speed = chaseSpeed;
+        agent.SetDestination(lastKnown);
+        return true;
+    }
     bool endingActive;   // 탈출 엔딩 연출 중 (Update 가 걷기를 막지 않게)
 
     // ------------------------------------------------------------------ 탈출 엔딩 (EscapeEnding 이 사용)
@@ -285,6 +381,8 @@ public class GrandmaAI : MonoBehaviour
             if (agent.enabled) agent.isStopped = Current == State.Attacking || (Current == State.CheckingSpot && checkArrived);
         }
 
+        if (UpdateStun()) return;
+
         switch (Current)
         {
             case State.Sleeping:   UpdateSleeping(); break;
@@ -366,7 +464,10 @@ public class GrandmaAI : MonoBehaviour
         {
             Current = State.Searching;
             timer = searchTime;
-            agent.speed = searchSpeed;
+            rushing = true;            // 마지막으로 보거나 들은 곳까지는 뛰어감
+            rushEnd = Time.time + 10f;  // 길이 막혀 못 가면 10초 뒤 포기
+            agent.speed = chaseSpeed;
+            ResetSweep();   // 놓칠 때마다 집 한 바퀴를 새로 돔
             agent.SetDestination(lastKnown);
         }
     }
@@ -374,6 +475,16 @@ public class GrandmaAI : MonoBehaviour
     void UpdateSearching()
     {
         if (DetectPlayer(1f, true, out Vector3 pos)) { lastKnown = pos; Current = State.Chasing; return; }
+        MarkSweepVisited(transform.position);
+        if (rushing)
+        {
+            // 소리 난 곳(마지막 위치)에 도착할 때까지 추격 속도로 달림. 도착하면 그때부터 주변 찾기 시작
+            agent.speed = chaseSpeed;
+            if ((agent.pathPending || agent.remainingDistance > 0.5f) && Time.time < rushEnd) return;
+            rushing = false;
+            agent.speed = searchSpeed;
+            timer = searchTime;
+        }
         timer -= Time.deltaTime;
         if (!agent.pathPending && agent.remainingDistance < 0.5f)
         {
@@ -384,8 +495,72 @@ public class GrandmaAI : MonoBehaviour
                 if (spot != null) { BeginCheck(spot); return; }
             }
             // 처음 searchTime 초: 마지막으로 본 곳 주변 4m. 그 뒤: 화난 채로 집 전체를 돌아다님 (다시 보면 추격)
-            agent.SetDestination(timer > 0 ? RandomPointNear(lastKnown, 4f) : RandomHousePoint());
+            // 그 뒤: 아직 안 가 본 칸부터 골고루. 다 돌았으면 랜덤
+            agent.SetDestination(timer > 0 ? RandomPointNear(lastKnown, 4f) : NextSweepPoint());
         }
+    }
+
+    // ------------------------------------------------------------------ 화난 순찰: 방 골고루
+    readonly List<Vector3> sweepCells = new List<Vector3>();
+    readonly List<bool> sweepVisited = new List<bool>();
+    bool sweepBuilt, sweepDone;
+
+    void BuildSweepCells()
+    {
+        sweepBuilt = true;
+        sweepCells.Clear(); sweepVisited.Clear();
+        Bounds hb = NavMeshBaker.HouseBounds;
+        float cs = Mathf.Max(1.5f, sweepCellSize);
+        for (float x = hb.min.x + cs * 0.5f; x < hb.max.x; x += cs)
+            for (float z = hb.min.z + cs * 0.5f; z < hb.max.z; z += cs)
+            {
+                Vector3 p = new Vector3(x, transform.position.y, z);
+                if (NavMesh.SamplePosition(p, out NavMeshHit hit, cs * 0.5f, NavMesh.AllAreas) && hit.position.y < 1.5f
+                    && IsInsideHouse(hit.position))
+                {
+                    sweepCells.Add(hit.position);
+                    sweepVisited.Add(false);
+                }
+            }
+    }
+
+    void ResetSweep()
+    {
+        if (!sweepBuilt) BuildSweepCells();
+        for (int i = 0; i < sweepVisited.Count; i++) sweepVisited[i] = false;
+        sweepDone = false;
+    }
+
+    void MarkSweepVisited(Vector3 at)
+    {
+        if (!sweepBuilt) BuildSweepCells();
+        float r2 = sweepVisitRadius * sweepVisitRadius;
+        for (int i = 0; i < sweepCells.Count; i++)
+        {
+            if (sweepVisited[i]) continue;
+            Vector3 d = sweepCells[i] - at; d.y = 0f;
+            if (d.sqrMagnitude < r2) sweepVisited[i] = true;
+        }
+    }
+
+    // 안 가 본 칸 중 가까운 3곳 중 하나 (지그재그 왕복 방지 + 너무 뻔하지 않게)
+    Vector3 NextSweepPoint()
+    {
+        if (!sweepBuilt) BuildSweepCells();
+        if (!sweepDone)
+        {
+            var left = new List<(float dist, int i)>();
+            for (int i = 0; i < sweepCells.Count; i++)
+                if (!sweepVisited[i]) left.Add(((sweepCells[i] - transform.position).sqrMagnitude, i));
+            if (left.Count > 0)
+            {
+                left.Sort((a, b) => a.dist.CompareTo(b.dist));
+                int pick = left[Random.Range(0, Mathf.Min(3, left.Count))].i;
+                return sweepCells[pick];
+            }
+            sweepDone = true;   // 한 바퀴 다 돎 → 이제부터 랜덤
+        }
+        return RandomHousePoint();
     }
 
     // ------------------------------------------------------------------ 숨는 곳 확인
@@ -664,14 +839,15 @@ public class GrandmaAI : MonoBehaviour
             // 발소리
             if (p.enabled && p.CurrentSpeed > 0.05f)
             {
-                // 화나기 전: 2초 이상 계속 뛰면 집 안 어디서든 들킴. 그 전엔 걷는 소리만큼만 들림
+                // runAlertTime 초 이상 계속 뛰면 집 안 어디서든 바로 들킴 (화나기 전/후 모두)
+                if (p.IsRunning && RunTime(p) >= runAlertTime) { pos = p.transform.position; return true; }
+                // 화나기 전엔 그 시간 전까지 걷는 소리만큼만 들림. 화난 뒤엔 뛰는 순간 runNoise 거리
                 bool calmRun = p.IsRunning && !IsAngry;
-                if (calmRun && RunTime(p) >= runAlertTime) { pos = p.transform.position; return true; }
 
                 bool slow = p.IsCrouching || p.CurrentSpeed <= p.slowSpeed + 0.01f;
                 float noise = calmRun ? walkNoise : p.IsRunning ? runNoise : p.IsCrouching ? crouchNoise : slow ? slowNoise : walkNoise;
                 float scale = slow ? hearingScale : 1f;   // 자고 있을 때 줄어드는 건 살금살금만
-                if (!clear) noise *= wallDamping;
+                if (!clear) noise = (p.IsRunning && !calmRun) ? runWallNoise : noise * wallDamping;
                 if (dist < noise * scale) { pos = p.transform.position; return true; }
             }
         }
@@ -871,4 +1047,48 @@ public class GrandmaAI : MonoBehaviour
             else if (Current == State.Patrolling && PathCrossesClosedDoor(agent.destination)) { NextPatrolPoint(); return; }
         }
     }
+
+#if UNITY_EDITOR
+    [Header("디버그")]
+    [Tooltip("Scene 창(그리고 Game 창 Gizmos 켰을 때)에 듣는 범위 원 표시")]
+    public bool showHearingRange = true;
+
+    // 듣는 범위 원: 진한 선 = 그냥 들리는 거리, 옅은 선 = 벽 너머 거리
+    void OnDrawGizmos()
+    {
+        if (!showHearingRange) return;
+        Vector3 c = transform.position + Vector3.up * 0.05f;
+        bool sleeping = Application.isPlaying && (Current == State.Sleeping || Current == State.Waking);
+        float slowScale = sleeping ? sleepHearing : 1f;
+        DrawRange(c, runNoise, new Color(1f, 0.2f, 0.2f), "뛰기 (화났을 때)", 300f, runWallNoise);
+        DrawRange(c, walkNoise, new Color(1f, 0.85f, 0.2f), "걷기", 0f);
+        DrawRange(c, slowNoise * slowScale, new Color(0.3f, 1f, 0.4f), "C 천천히", 90f);
+        DrawRange(c, crouchNoise * slowScale, new Color(0.3f, 0.8f, 1f), "Ctrl 웅크리기", 200f);
+        // 화난 순찰 칸: 초록 = 가 봄, 회색 = 아직
+        if (Application.isPlaying && sweepBuilt && IsAngry)
+            for (int i = 0; i < sweepCells.Count; i++)
+            {
+                Gizmos.color = sweepVisited[i] ? new Color(0.2f, 1f, 0.3f, 0.8f) : new Color(0.6f, 0.6f, 0.6f, 0.8f);
+                Gizmos.DrawSphere(sweepCells[i] + Vector3.up * 0.1f, 0.25f);
+            }
+        UnityEditor.Handles.color = Color.white;
+        UnityEditor.Handles.Label(c + Vector3.up * 2.4f,
+            "할머니 " + (Application.isPlaying ? Current.ToString() : "") + (IsAngry ? " (화남)" : "") +
+            "\n" + runAlertTime.ToString("0.0") + "초 이상 뛰면 어디서든 들킴");
+    }
+
+    void DrawRange(Vector3 c, float r, Color col, string label, float labelAngle, float wallR = -1f)
+    {
+        if (wallR < 0f) wallR = r * wallDamping;
+        UnityEditor.Handles.color = col;
+        UnityEditor.Handles.DrawWireDisc(c, Vector3.up, r, 3f);
+        UnityEditor.Handles.color = new Color(col.r, col.g, col.b, 0.35f);
+        UnityEditor.Handles.DrawWireDisc(c, Vector3.up, wallR, 1.5f);
+        UnityEditor.Handles.color = col;
+        // 글자가 겹치지 않게 원마다 다른 방향에 표시 (진한 원 / 벽 너머)
+        Vector3 dir = Quaternion.Euler(0f, labelAngle, 0f) * Vector3.right;
+        UnityEditor.Handles.Label(c + dir * r + Vector3.up * 0.3f,
+            label + " " + r.ToString("0.#") + "m (벽 너머 " + wallR.ToString("0.#") + "m)");
+    }
+#endif
 }

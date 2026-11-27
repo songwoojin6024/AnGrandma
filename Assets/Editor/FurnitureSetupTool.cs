@@ -489,7 +489,7 @@ public static class FurnitureSetupTool
         return -back;
     }
 
-    static GameObject LoadFirstModel(string folder)
+    internal static GameObject LoadFirstModel(string folder)
     {
         if (!AssetDatabase.IsValidFolder(folder)) return null;
         foreach (var guid in AssetDatabase.FindAssets("t:GameObject", new[] { folder }))
@@ -500,7 +500,8 @@ public static class FurnitureSetupTool
         return null;
     }
 
-    static void Replace(HidingSpot placeholder, GameObject prefab, bool isWardrobe)
+    // forceFront: 방 쪽(앞) 방향을 직접 지정 (2층 가구 배치용). 비우면 가장 트인 쪽을 자동으로 찾음
+    internal static void Replace(HidingSpot placeholder, GameObject prefab, bool isWardrobe, Vector3 forceFront = default)
     {
         var ph = placeholder.gameObject;
         var oldModel = ph.transform.Find("Model");
@@ -508,7 +509,7 @@ public static class FurnitureSetupTool
         Vector3 anchor = oldModel != null ? ph.transform.position : new Vector3(pb.center.x, pb.min.y, pb.center.z);
 
         // 방 쪽(앞) 방향: 네 방향으로 레이를 쏴서 가장 트인 쪽
-        Vector3 front = OpenDirection(ph, anchor);
+        Vector3 front = forceFront != Vector3.zero ? forceFront : OpenDirection(ph, anchor);
 
         GameObject root;
         if (oldModel != null)
@@ -571,7 +572,8 @@ public static class FurnitureSetupTool
 
             // 머리(베개) 쪽을 가장 가까운 벽으로 향하게
             Vector3 wallDir = Vector3.forward; float wallDist = float.MaxValue;
-            foreach (var d in new[] { Vector3.forward, Vector3.back, Vector3.right, Vector3.left })
+            if (forceFront != Vector3.zero) { wallDir = -forceFront; wallDist = 0f; }
+            else foreach (var d in new[] { Vector3.forward, Vector3.back, Vector3.right, Vector3.left })
             {
                 float dist = DistanceToWall(root, anchor + Vector3.up * 0.5f, d, 6f);
                 if (dist < wallDist) { wallDist = dist; wallDir = d; }

@@ -27,6 +27,7 @@ public class ItemGlint : MonoBehaviour
         glow.color = color;
         glow.range = lightRange;
         glow.shadows = LightShadows.None;
+        FloorLayer.LightAllFloors(glow);   // 2층에서도 보이게
 
         var rs = GetComponentsInChildren<Renderer>();
         mats = new Material[0];

@@ -6,6 +6,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// 인벤토리 (낡은 가방). Tab 으로 열고 닫음. 게임은 멈추지 않음 (할머니는 계속 움직임!)
+/// 가방이 열려 있으면 마우스 커서가 나오고, 칸을 클릭 → 다른 칸 클릭 하면 두 칸의 아이템 위치가 바뀜.
 /// 아이템 줍기 / 쓰기는 ItemPickup, Door(잠긴 문), EscapeZone 이 호출.
 /// 화면 아래 짧은 안내 문구(Toast)도 여기서 띄움.
 /// 이미지: Assets/Resources/UI/InventoryBag, InventorySlot, Icon_Key, Icon_Cane
@@ -25,12 +26,14 @@ public class Inventory : MonoBehaviour
 
     /// <summary>1~6 으로 고른 칸 (0~5)</summary>
     public int Selected { get; private set; }
-    public Item SelectedItem => Selected < items.Count ? items[Selected] : null;
+    public Item SelectedItem => items[Selected];
 
     public static Inventory Instance { get; private set; }
     public static bool IsOpen { get; private set; }
 
-    readonly List<Item> items = new List<Item>();
+    readonly Item[] items = new Item[SlotCount];   // 칸마다 하나 (빈 칸은 null) → 빈 칸으로도 옮길 수 있음
+    readonly List<RawImage> slotFrames = new List<RawImage>();
+    int picked = -1;   // 가방에서 클릭해서 집어 든 칸 (-1 없음)
     GameObject bagRoot;
     readonly List<RawImage> slotIcons = new List<RawImage>();
     readonly List<Text> slotNames = new List<Text>();
@@ -74,40 +77,88 @@ public class Inventory : MonoBehaviour
 
         var kb = Keyboard.current;
         if (kb == null || PauseMenu.IsPaused) return;
-        if (kb.tabKey.wasPressedThisFrame)
-        {
-            IsOpen = !IsOpen;
-            bagRoot.SetActive(IsOpen);
-        }
+        if (kb.tabKey.wasPressedThisFrame) SetOpen(!IsOpen);
+        if (IsOpen && player != null && (!player.enabled || player.IsDead)) SetOpen(false);   // 숨기 / 죽음 등 조작 불가면 닫기
+        if (IsOpen) HandleMouse();
         // 숫자 1~6 으로 칸 고르기
         Key[] keys = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6 };
         for (int i = 0; i < keys.Length; i++)
             if (kb[keys[i]].wasPressedThisFrame) { Selected = i; Refresh(); }
+        // 마우스 휠로도 칸 고르기 (아래로 = 다음 칸, 위로 = 이전 칸, 1번 / 6번에서 멈춤)
+        var ms = Mouse.current;
+        if (!IsOpen && ms != null)
+        {
+            float wheel = ms.scroll.ReadValue().y;
+            if (Mathf.Abs(wheel) > 0.01f)
+            {
+                int next = Mathf.Clamp(Selected + (wheel < 0f ? 1 : -1), 0, SlotCount - 1);
+                if (next != Selected) { Selected = next; Refresh(); }
+            }
+        }
+    }
+
+    void SetOpen(bool open)
+    {
+        IsOpen = open;
+        bagRoot.SetActive(open);
+        picked = -1;
+        FirstPersonController.SetCursorLocked(!open);   // 열면 마우스 커서로 클릭
+        Refresh();
+    }
+
+    // 칸 클릭: 첫 클릭 = 집기, 두 번째 클릭 = 그 칸과 위치 바꾸기 (같은 칸 다시 클릭 = 취소)
+    void HandleMouse()
+    {
+        var mouse = Mouse.current;
+        if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return;
+        Vector2 pos = mouse.position.ReadValue();
+        int hit = -1;
+        for (int i = 0; i < slotFrames.Count; i++)
+            if (RectTransformUtility.RectangleContainsScreenPoint(slotFrames[i].rectTransform, pos, null)) { hit = i; break; }
+        if (hit < 0) { picked = -1; Refresh(); return; }
+
+        if (picked < 0)
+        {
+            if (items[hit] != null) picked = hit;   // 빈 칸은 집을 수 없음
+            Selected = hit;                        // 클릭한 칸을 손에 듦
+        }
+        else if (picked == hit) picked = -1;
+        else
+        {
+            (items[picked], items[hit]) = (items[hit], items[picked]);
+            if (Selected == picked) Selected = hit;   // 들고 있던 아이템은 계속 들고 있게
+            else if (Selected == hit) Selected = picked;
+            picked = -1;
+        }
+        Refresh();
     }
 
     // ------------------------------------------------------------------ 아이템
+    int IndexOf(string id) { for (int i = 0; i < SlotCount; i++) if (items[i] != null && items[i].id == id) return i; return -1; }
+
     public bool Add(Item item)
     {
-        var same = items.Find(i => i.id == item.id);
-        if (same != null) same.count += item.count;   // 같은 아이템은 쌓기
+        int idx = IndexOf(item.id);
+        if (idx >= 0) items[idx].count += item.count;   // 같은 아이템은 쌓기
         else
         {
-            if (items.Count >= SlotCount) { Toast("My bag is full."); return false; }
-            items.Add(item);
+            int empty = System.Array.IndexOf(items, null);
+            if (empty < 0) { Toast("My bag is full."); return false; }
+            items[empty] = item;
         }
         Refresh();
         Toast("Picked up: " + item.displayName);
         return true;
     }
 
-    public bool Has(string id) => items.Exists(i => i.id == id && i.count > 0);
-    public int Count(string id) { var it = items.Find(i => i.id == id); return it != null ? it.count : 0; }
+    public bool Has(string id) { int i = IndexOf(id); return i >= 0 && items[i].count > 0; }
+    public int Count(string id) { int i = IndexOf(id); return i >= 0 ? items[i].count : 0; }
 
     public bool Remove(string id)
     {
-        int idx = items.FindIndex(i => i.id == id);
+        int idx = IndexOf(id);
         if (idx < 0) return false;
-        if (--items[idx].count <= 0) items.RemoveAt(idx);
+        if (--items[idx].count <= 0) { items[idx] = null; if (picked == idx) picked = -1; }
         Refresh();
         return true;
     }
@@ -116,7 +167,7 @@ public class Inventory : MonoBehaviour
     {
         for (int i = 0; i < SlotCount; i++)
         {
-            bool has = i < items.Count;
+            bool has = items[i] != null;
             slotIcons[i].enabled = has;
             slotNames[i].text = has ? items[i].displayName : "";
             slotCounts[i].text = has && items[i].count > 1 ? "x" + items[i].count : "";
@@ -127,6 +178,9 @@ public class Inventory : MonoBehaviour
             barCounts[i].text = slotCounts[i].text;
             barFrames[i].color = i == Selected ? new Color(1f, 0.85f, 0.45f, 1f) : new Color(1f, 1f, 1f, 0.75f);
             barFrames[i].rectTransform.localScale = Vector3.one * (i == Selected ? 1.12f : 1f);
+            // 가방 칸: 집어 든 칸은 주황, 손에 든 칸은 금색
+            slotFrames[i].color = i == picked ? new Color(1f, 0.6f, 0.25f, 1f) : i == Selected ? new Color(1f, 0.88f, 0.55f, 1f) : Color.white;
+            slotFrames[i].rectTransform.localScale = Vector3.one * (i == picked ? 1.08f : 1f);
         }
         var sel = SelectedItem;
         if (bagDesc != null) bagDesc.text = sel != null ? sel.displayName + (sel.description != "" ? "  -  " + sel.description : "") : "";
@@ -182,6 +236,9 @@ public class Inventory : MonoBehaviour
         var hint = MakeText(bagRoot.transform, "[Tab] close", 22, new Color(0.7f, 0.6f, 0.45f, 0.8f), TextAnchor.MiddleRight);
         var hr = hint.rectTransform; hr.anchorMin = hr.anchorMax = new Vector2(1f, 0f);
         hr.anchoredPosition = new Vector2(-190, 60); hr.sizeDelta = new Vector2(300, 40);
+        var swapHint = MakeText(bagRoot.transform, "Click a slot, then another slot to move it", 20, new Color(0.7f, 0.6f, 0.45f, 0.8f), TextAnchor.MiddleCenter);
+        var shr = swapHint.rectTransform; shr.anchorMin = shr.anchorMax = new Vector2(0.5f, 1f);
+        shr.anchoredPosition = new Vector2(0, -122); shr.sizeDelta = new Vector2(700, 30);
 
         var slotTex = Resources.Load<Texture2D>("UI/InventorySlot");
         for (int i = 0; i < SlotCount; i++)
@@ -193,6 +250,7 @@ public class Inventory : MonoBehaviour
             sr.sizeDelta = new Vector2(150, 150);
             sr.anchoredPosition = new Vector2(155 + i * 162, -5);
             var si = slot.GetComponent<RawImage>(); si.texture = slotTex; si.raycastTarget = false;
+            slotFrames.Add(si);
 
             var icon = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
             icon.transform.SetParent(slot.transform, false);

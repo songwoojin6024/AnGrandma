@@ -46,12 +46,19 @@ public class Door : MonoBehaviour
     static bool clipsLoaded;
     AudioSource audioSrc;
 
-    /// <summary>열쇠로 잠금 해제 시도. 성공하면 true</summary>
+    /// <summary>열쇠로 잠금 해제 시도. 열쇠를 손에 들고 있어야(1~6 으로 골라야) 열림. 성공하면 true</summary>
     public bool TryUnlock()
     {
         if (!locked) return true;
         var inv = Inventory.EnsureExists();
-        if (!inv.Remove(keyId)) { Inventory.Toast("It's locked. I need a key."); StartCoroutine(Rattle()); return false; }
+        bool holding = inv.SelectedItem != null && inv.SelectedItem.id == keyId;
+        if (!holding)
+        {
+            Inventory.Toast(inv.Has(keyId) ? "I need to hold the key in my hand." : "It's locked. I need a key.");
+            StartCoroutine(Rattle());
+            return false;
+        }
+        inv.Remove(keyId);
         locked = false;
         Inventory.Toast("Unlocked!");
         return true;
