@@ -44,6 +44,7 @@ public class MainMenu : MonoBehaviour
         public System.Action action;
         public float hover;          // 0~1 애니메이션 값
         public float baseX;
+        public Text best;            // 마우스를 올리면 오른쪽에 연하게 뜨는 Best Time (START GAME / MULTI-PLAY)
     }
 
     readonly List<Item> mainItems = new List<Item>();
@@ -215,6 +216,11 @@ public class MainMenu : MonoBehaviour
             var lr = it.line.rectTransform;
             lr.sizeDelta = new Vector2(w * h, 3f);
             var lc = it.line.color; lc.a = 0.8f * h; it.line.color = lc;
+            if (it.best != null)
+            {
+                it.best.rectTransform.anchoredPosition = new Vector2(it.text.preferredWidth + 40f, 0f);
+                var bc = it.best.color; bc.a = 0.5f * h; it.best.color = bc;   // 살짝 연하게
+            }
         }
 
         float t = Time.unscaledTime;
@@ -300,6 +306,18 @@ public class MainMenu : MonoBehaviour
         AddItem(mainItems, mainGroup.transform, "MULTI-PLAY", 140, 555, 64, OnMultiPlay);
         AddItem(mainItems, mainGroup.transform, "OPTIONS", 140, 640, 64, OnOptions);
         AddItem(mainItems, mainGroup.transform, "EXIT", 140, 890, 64, OnExit);
+        // START GAME / MULTI-PLAY 에 마우스를 올리면 오른쪽에 연하게 최고 탈출 기록 (솔로 / 멀티 따로)
+        for (int i = 0; i < 2 && i < mainItems.Count; i++)
+        {
+            var it = mainItems[i];
+            string bestLabel = "BEST TIME  " + EscapeRecord.Format(EscapeRecord.Best(i == 1));
+            it.best = MakeText("BestTime", it.rect, bestLabel, 30, font, TextAnchor.MiddleLeft);
+            var br = it.best.rectTransform;
+            br.anchorMin = br.anchorMax = new Vector2(0f, 0.5f);
+            br.pivot = new Vector2(0f, 0.5f);
+            br.sizeDelta = new Vector2(400, 50);
+            it.best.color = new Color(0.86f, 0.78f, 0.64f, 0f);
+        }
 
         // ---- 설정
         optionsGroup = MakeGroup("Options");

@@ -20,6 +20,8 @@ public class GameSetup : MonoBehaviour
     public Transform keyTable;
     [Tooltip("테스트용: 열쇠 2개 모두 할머니 책상 위에 (끄면 1개는 책상, 1개는 서랍/냉장고 랜덤)")]
     public bool bothKeysOnTable = true;
+    [Tooltip("판자로 막힌 방 안에 숨길 열쇠 자리 (Both Keys On Table 을 끄면 두 번째 열쇠가 여기에)")]
+    public Transform lockedRoomKeySpot;
     public float caneLength = 0.9f;
     [Tooltip("손전등을 1층 서랍 / 수납장 중 랜덤 한 곳에 숨김 (F 로 켜고 끔)")]
     public bool spawnFlashlight = true;
@@ -44,6 +46,303 @@ public class GameSetup : MonoBehaviour
         PlaceCanes();
         if (spawnFlashlight) PlaceFlashlight();
         PlaceEggs();
+        PlaceMusicBoxes();
+        PlaceHammer();
+        PlaceBearTraps();
+        PlacePlates();
+    }
+
+    // ------------------------------------------------------------------ 접시 (주방: 싱크대 옆 또는 식탁 가장자리, 좌클릭으로 던짐)
+    [Header("접시")]
+    [Tooltip("접시 모델 (Models/plate/old_ceramic_plate.glb)")]
+    public GameObject plateModel;
+    public int plateCount = 3;
+    [Tooltip("접시 지름 (m)")]
+    public float plateSize = 0.22f;
+    [Tooltip("싱크대 (비우면 Kitchen_Sink 자동)")]
+    public Transform plateSink;
+
+    void PlacePlates()
+    {
+        if (plateModel == null || plateCount <= 0) { if (plateModel == null) Debug.LogWarning("[GameSetup] 접시 모델이 연결 안 됨"); return; }
+        if (plateSink == null) { var go = GameObject.Find("Kitchen_Sink (Model)"); if (go != null) plateSink = go.transform; }
+        bool onSink = plateSink != null && (eggTable == null || Random.value < 0.5f);
+        Vector3 spot; Transform parent;
+        if (onSink && TrySinkSpot(plateSink, out spot)) parent = plateSink;
+        else if (eggTable != null)
+        {
+            Bounds tb = BoundsOf(eggTable.gameObject);
+            Vector3 along = tb.size.x >= tb.size.z ? Vector3.right : Vector3.forward;
+            float span = Mathf.Max(tb.size.x, tb.size.z);
+            Vector3 p = tb.center + along * (span * 0.36f * (Random.value < 0.5f ? 1f : -1f));
+            spot = new Vector3(p.x, tb.max.y, p.z);
+            foreach (var h in Physics.RaycastAll(new Vector3(p.x, tb.max.y + 0.3f, p.z), Vector3.down, tb.size.y + 0.6f, ~0, QueryTriggerInteraction.Ignore))
+                if (h.collider.transform.IsChildOf(eggTable) && h.point.y > tb.center.y) { spot.y = Mathf.Min(spot.y, h.point.y); }
+            parent = eggTable;
+        }
+        else { Debug.LogWarning("[GameSetup] 접시 놓을 곳이 없음"); return; }
+
+        float y = spot.y + 0.002f;
+        float yaw = Random.Range(0f, 360f);
+        for (int i = 0; i < plateCount; i++)   // 한 줄로 차곡차곡 쌓기 (같은 방향, 같은 중심)
+        {
+            var plate = MakePlate();
+            plate.transform.rotation = Quaternion.Euler(0, yaw, 0);
+            Bounds b = BoundsOf(plate);
+            plate.transform.position += new Vector3(spot.x, y, spot.z) - new Vector3(b.center.x, b.min.y, b.center.z);
+            y += Mathf.Max(0.006f, b.size.y * 0.6f);   // 접시끼리 살짝 겹쳐 포개짐
+            plate.transform.SetParent(parent, true);
+        }
+        Debug.Log($"[GameSetup] 접시 {plateCount}개: {(parent == plateSink ? "싱크대 옆" : "식탁 가장자리")}");
+    }
+
+    // 싱크대 윗면 중 평평하고 가장 높은 곳, 개수대(움푹한 곳)에서 가장 먼 곳
+    bool TrySinkSpot(Transform sink, out Vector3 spot)
+    {
+        spot = Vector3.zero;
+        Bounds sb = BoundsOf(sink.gameObject);
+        var pts = new List<Vector3>();
+        float r = plateSize * 0.5f;
+        for (float x = sb.min.x + r; x <= sb.max.x - r; x += 0.04f)
+            for (float z = sb.min.z + r; z <= sb.max.z - r; z += 0.04f)
+                foreach (var h in Physics.RaycastAll(new Vector3(x, sb.max.y + 0.3f, z), Vector3.down, sb.size.y + 0.6f, ~0, QueryTriggerInteraction.Ignore))
+                    if (h.collider.transform.IsChildOf(sink)) { pts.Add(h.point); break; }
+        if (pts.Count == 0) return false;
+        float top = pts.Max(p => p.y);
+        var low = pts.Where(p => p.y < top - 0.05f).ToList();   // 개수대
+        Vector3 basin = low.Count > 0 ? new Vector3(low.Average(p => p.x), 0, low.Average(p => p.z)) : sb.center;
+        float best = -1f;
+        foreach (var p in pts)
+        {
+            if (p.y < top - 0.01f) continue;
+            // 접시 둘레도 같은 높이인지
+            bool flat = true;
+            for (int k = 0; k < 6 && flat; k++)
+            {
+                Vector3 q = p + Quaternion.Euler(0, k * 60f, 0) * Vector3.forward * (r * 0.8f);
+                bool hitTop = false;
+                foreach (var h in Physics.RaycastAll(new Vector3(q.x, sb.max.y + 0.3f, q.z), Vector3.down, sb.size.y + 0.6f, ~0, QueryTriggerInteraction.Ignore))
+                    if (h.collider.transform.IsChildOf(sink)) { hitTop = Mathf.Abs(h.point.y - p.y) < 0.012f; break; }
+                flat = hitTop;
+            }
+            if (!flat) continue;
+            float d = (new Vector3(p.x, 0, p.z) - basin).sqrMagnitude;
+            if (d > best) { best = d; spot = p; }
+        }
+        return best >= 0f;
+    }
+
+    GameObject MakePlate()
+    {
+        var root = new GameObject("Plate");
+        var m = Instantiate(plateModel, root.transform);
+        foreach (var c in m.GetComponentsInChildren<Collider>()) Destroy(c);
+        // 눕히기: 메쉬에서 가장 얇은 축(접시 바닥 방향)을 위로. 모델 자체가 살짝 기울어져 있어서 메쉬 축 기준으로 맞춤
+        var mf = m.GetComponentInChildren<MeshFilter>();
+        Vector3 normal = Vector3.up;
+        if (mf != null && mf.sharedMesh != null)
+        {
+            Vector3 ms = mf.sharedMesh.bounds.size;
+            Vector3 la = ms.x <= ms.y && ms.x <= ms.z ? Vector3.right : ms.y <= ms.z ? Vector3.up : Vector3.forward;
+            normal = mf.transform.TransformDirection(la).normalized;
+            // 오목한 쪽(위)이 위로 오게: 메쉬 중심보다 가장자리가 높은 방향
+            Vector3 c = mf.transform.TransformPoint(mf.sharedMesh.bounds.center);
+            Vector3 top = mf.transform.TransformPoint(mf.sharedMesh.bounds.center + Vector3.Scale(la, mf.sharedMesh.bounds.extents));
+            if (Vector3.Dot(top - c, normal) < 0f) normal = -normal;
+        }
+        m.transform.rotation = Quaternion.FromToRotation(normal, Vector3.up) * m.transform.rotation;
+        Bounds b = BoundsOf(m);
+        m.transform.localScale *= plateSize / Mathf.Max(0.0001f, Mathf.Max(b.size.x, b.size.z));
+        b = BoundsOf(m);
+        m.transform.position += root.transform.position - b.center;
+        b = BoundsOf(m);
+        var col = root.AddComponent<BoxCollider>();
+        col.center = root.transform.InverseTransformPoint(b.center);
+        col.size = b.size + new Vector3(0.02f, 0.03f, 0.02f);
+        var pick = root.AddComponent<ItemPickup>();
+        pick.itemId = PlateProjectile.ItemId; pick.displayName = "Plate"; pick.icon = "Icon_Plate";
+        pick.description = "Throw it with [Left Click]. It shatters loudly and lures her.";
+        root.transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
+        return root;
+    }
+
+    // ------------------------------------------------------------------ 곰덫 (랜덤 위치, Q 로 줍고 R 로 던져 설치)
+    [Header("곰덫")]
+    [Tooltip("곰덫 프리팹 (Models/bear trap/BearTrap.prefab)")]
+    public GameObject bearTrapPrefab;
+    public int bearTrapCount = 1;
+    [Tooltip("테스트용: 곰덫을 할머니 책상 옆 바닥에 둠. 다 만들면 끄기")]
+    public bool trapNearKeyTable = true;
+
+    void PlaceBearTraps()
+    {
+        if (bearTrapPrefab == null) { Debug.LogWarning("[GameSetup] 곰덫 프리팹이 연결 안 됨"); return; }
+        BearTrap.Prefab = bearTrapPrefab;
+        if (trapNearKeyTable && keyTable != null)
+        {
+            // 책상 둘레 바닥 중 벽 / 가구에 안 막힌 곳 (책상 앞쪽부터)
+            Bounds tb = BoundsOf(keyTable.gameObject);
+            Vector3 c = new Vector3(tb.center.x, tb.min.y + 0.3f, tb.center.z);
+            var dirs = new[] { keyTable.forward, -keyTable.forward, keyTable.right, -keyTable.right };
+            Vector3 spot = Vector3.zero; bool found = false;
+            foreach (var d0 in dirs)
+            {
+                Vector3 d = Vector3.ProjectOnPlane(d0, Vector3.up).normalized;
+                float half = Mathf.Abs(Vector3.Dot(tb.extents, new Vector3(Mathf.Abs(d.x), 0f, Mathf.Abs(d.z))));
+                Vector3 q = c + d * (half + 0.45f);
+                if (Physics.Linecast(c + d * (half + 0.05f), q)) continue;   // 벽 / 가구에 막힘
+                if (!Physics.Raycast(q + Vector3.up * 0.3f, Vector3.down, out RaycastHit hit, 1.5f)) continue;
+                if (hit.normal.y < 0.8f || Mathf.Abs(hit.point.y - tb.min.y) > 0.15f) continue;   // 바닥이 아님
+                spot = hit.point; found = true; break;
+            }
+            if (!found) spot = new Vector3(tb.center.x, tb.max.y, tb.center.z);   // 못 찾으면 책상 위
+            for (int i = 0; i < bearTrapCount; i++)
+            {
+                var t = MakeBearTrapPickup();
+                t.transform.position = spot + Vector3.right * (0.4f * i);
+            }
+            Debug.Log("[GameSetup] 곰덫: 테스트용으로 할머니 책상 옆 " + spot);
+            return;
+        }
+        var bar = FindFirstObjectByType<Barricade>();
+        var spots = new List<(System.Action<Transform> put, Transform at)>();
+        bool Ok(Transform t)
+        {
+            if (keyTable != null && t.IsChildOf(keyTable)) return false;
+            if (bar != null && bar.blockedRoom.size != Vector3.zero && bar.blockedRoom.Contains(t.position)) return false;
+            if (bar != null && !string.IsNullOrEmpty(bar.roomPrefix))
+                for (var p = t; p != null; p = p.parent) if (p.name.StartsWith(bar.roomPrefix)) return false;
+            if (t.GetComponentInChildren<ItemPickup>() != null) return false;   // 이미 다른 아이템(손전등 / 망치 / 열쇠)이 든 곳 제외
+            return true;
+        }
+        foreach (var d in FindObjectsByType<Drawer>(FindObjectsSortMode.None)) if (Ok(d.transform)) spots.Add((d.PutInside, d.transform));
+        foreach (var s in FindObjectsByType<ItemSpot>(FindObjectsSortMode.None)) if (Ok(s.transform)) spots.Add((s.PutInside, s.transform));
+        if (spots.Count == 0) { Debug.LogWarning("[GameSetup] 곰덫 숨길 곳이 없음"); return; }
+        spots = spots.OrderBy(_ => Random.value).ToList();
+        for (int i = 0; i < Mathf.Min(bearTrapCount, spots.Count); i++)
+        {
+            var t = MakeBearTrapPickup();
+            spots[i].put(t.transform);
+            t.AddComponent<DrawerHint>();   // 닫힌 서랍 틈으로 빛이 살짝 새어 나옴
+            Debug.Log($"[GameSetup] 곰덫: {spots.Count}곳 중 → {spots[i].at.name}", t);
+        }
+    }
+
+    GameObject MakeBearTrapPickup()
+    {
+        var root = Instantiate(bearTrapPrefab);
+        root.name = "BearTrap";
+        Bounds b = BoundsOf(root);
+        var col = root.AddComponent<BoxCollider>();
+        col.center = root.transform.InverseTransformPoint(b.center);
+        col.size = b.size + Vector3.one * 0.04f;
+        var pick = root.AddComponent<ItemPickup>();
+        pick.itemId = BearTrap.ItemId; pick.displayName = "Bear Trap"; pick.icon = "Icon_BearTrap";
+        pick.description = "Hold it and press [R] to set it on the floor.";
+        root.AddComponent<ItemGlint>();
+        root.transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
+        return root;
+    }
+
+    // ------------------------------------------------------------------ 망치 (판자 부수기용, 랜덤 위치)
+    [Header("망치")]
+    [Tooltip("망치 모델 (Models/hammer/old_hammer...glb)")]
+    public GameObject hammerModel;
+    [Tooltip("망치 길이 (m)")]
+    public float hammerLength = 0.32f;
+    [Tooltip("테스트용: 망치도 할머니 책상(열쇠 있는 곳) 위에 둠. 다 만들면 끄기")]
+    public bool hammerOnKeyTable = true;
+
+    void PlaceHammer()
+    {
+        if (hammerModel == null) { Debug.LogWarning("[GameSetup] 망치 모델이 연결 안 됨"); return; }
+        if (hammerOnKeyTable && keyTable != null)
+        {
+            var h = MakeHammer();
+            PutOnTable(h.transform, 1, 3);   // 책상 가운데 (열쇠는 양옆)
+            Debug.Log("[GameSetup] 망치: 테스트용으로 할머니 책상 위", h);
+            return;
+        }
+        var bar = FindFirstObjectByType<Barricade>();
+        // 후보: 1층 / 2층 서랍 + 아이템 자리 (할머니 책상, 판자 안쪽 방, 손전등 있는 곳 제외)
+        var spots = new List<(System.Action<Transform> put, Transform at)>();
+        bool Ok(Transform t)
+        {
+            if (keyTable != null && t.IsChildOf(keyTable)) return false;
+            if (bar != null && bar.blockedRoom.size != Vector3.zero && bar.blockedRoom.Contains(t.position)) return false;
+            if (bar != null && !string.IsNullOrEmpty(bar.roomPrefix))
+                for (var p = t; p != null; p = p.parent) if (p.name.StartsWith(bar.roomPrefix)) return false;   // 판자로 막힌 방 가구 안은 제외
+            foreach (var fl in FindObjectsByType<ItemPickup>(FindObjectsSortMode.None))
+                if (fl.itemId == Flashlight.ItemId && (fl.transform.position - t.position).sqrMagnitude < 0.5f) return false;
+            return true;
+        }
+        foreach (var d in FindObjectsByType<Drawer>(FindObjectsSortMode.None)) if (Ok(d.transform)) spots.Add((d.PutInside, d.transform));
+        foreach (var s in FindObjectsByType<ItemSpot>(FindObjectsSortMode.None)) if (Ok(s.transform)) spots.Add((s.PutInside, s.transform));
+        if (spots.Count == 0) { Debug.LogWarning("[GameSetup] 망치 숨길 곳이 없음"); return; }
+        var pick = spots[Random.Range(0, spots.Count)];
+        var hammer = MakeHammer();
+        pick.put(hammer.transform);
+        hammer.AddComponent<DrawerHint>();   // 닫힌 서랍 틈으로 빛이 살짝 새어 나옴
+        string where = pick.at.name;
+        for (var p = pick.at.parent; p != null && p.parent != null; p = p.parent) where = p.name + "/" + where;
+        Debug.Log($"[GameSetup] 망치: {spots.Count}곳 중 → {where}", hammer);
+    }
+
+    GameObject MakeHammer()
+    {
+        var root = new GameObject("Hammer");
+        var m = Instantiate(hammerModel, root.transform);
+        foreach (var c in m.GetComponentsInChildren<Collider>()) Destroy(c);
+        Bounds b = BoundsOf(m);
+        Vector3 longAxis = b.size.y >= b.size.x && b.size.y >= b.size.z ? Vector3.up : b.size.x >= b.size.z ? Vector3.right : Vector3.forward;
+        m.transform.rotation = Quaternion.FromToRotation(longAxis, Vector3.right) * m.transform.rotation;   // 눕히기
+        b = BoundsOf(m);
+        m.transform.localScale *= hammerLength / Mathf.Max(0.0001f, Mathf.Max(b.size.x, b.size.y, b.size.z));
+        b = BoundsOf(m);
+        m.transform.position += root.transform.position - b.center;
+        b = BoundsOf(m);
+        var col = root.AddComponent<BoxCollider>();
+        col.center = root.transform.InverseTransformPoint(b.center);
+        col.size = b.size + Vector3.one * 0.04f;
+        var pick = root.AddComponent<ItemPickup>();
+        pick.itemId = Barricade.HammerId; pick.displayName = "Hammer"; pick.icon = "Icon_Hammer";
+        pick.description = "Break the boards. [E] x3";
+        root.AddComponent<ItemGlint>();   // 찾기 쉽게 은은하게 반짝임
+        root.transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
+        return root;
+    }
+
+    // ------------------------------------------------------------------ 오르골 (1층 서재 책상, 2층 L 방 책상 위)
+    [Header("오르골")]
+    [Tooltip("오르골을 올려 둘 책상 이름들")]
+    public string[] musicBoxDesks = { "Desk (Model) (1)", "L_Desk" };
+    [Tooltip("오르골 모델 (Models/music box/old_music_box.glb). 비우면 간단한 나무 상자")]
+    public GameObject musicBoxModel;
+    [Tooltip("오르골 크기 (가장 긴 변, m)")]
+    public float musicBoxSize = 0.2f;
+
+    void PlaceMusicBoxes()
+    {
+        // 씬에 이미 놓아 둔 오르골이 있으면 그걸 씀 (직접 옮긴 위치 그대로)
+        if (FindObjectsByType<MusicBox>(FindObjectsSortMode.None).Length > 0) return;
+        foreach (var deskName in musicBoxDesks)
+        {
+            var desk = GameObject.Find(deskName);
+            if (desk == null) { Debug.LogWarning($"[GameSetup] 오르골 책상 '{deskName}' 을 못 찾음"); continue; }
+            Bounds db = BoundsOf(desk);
+            // 책상 윗면 높이 (위에서 아래로 쏴서 책상에 처음 닿는 곳)
+            float top = db.max.y;
+            var hits = Physics.RaycastAll(new Vector3(db.center.x, db.max.y + 0.3f, db.center.z), Vector3.down, db.size.y + 0.6f, ~0, QueryTriggerInteraction.Ignore);
+            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            foreach (var h in hits) if (h.collider.transform.IsChildOf(desk.transform)) { top = h.point.y; break; }
+
+            var box = MusicBox.Create(musicBoxModel, musicBoxSize);
+            box.name = "MusicBox_" + deskName;
+            box.transform.position = new Vector3(db.center.x, top + 0.002f, db.center.z);
+            box.transform.rotation = Quaternion.Euler(0f, desk.transform.eulerAngles.y + 90f, 0f);
+            FloorLayer.Apply(box.gameObject);   // 2층이면 1층 전등 빛 안 받게
+            Debug.Log($"[GameSetup] 오르골 → {deskName} 위", box);
+        }
     }
 
     // ------------------------------------------------------------------ 달걀
@@ -134,6 +433,7 @@ public class GameSetup : MonoBehaviour
         var pick = spots[Random.Range(0, spots.Count)];
         var fl = MakeFlashlight();
         pick.put(fl.transform);
+        fl.AddComponent<DrawerHint>();   // 닫힌 서랍 틈으로 빛이 살짝 새어 나옴
         // 어디에 숨겼는지 (테스트할 때 찾기 쉽게). Console 에서 클릭하면 그 오브젝트가 선택됨
         string where = pick.at.name;
         for (var p = pick.at.parent; p != null && p.parent != null; p = p.parent) where = p.name + "/" + where;
@@ -213,6 +513,18 @@ public class GameSetup : MonoBehaviour
         int rest = keyCount - onTable;
         if (rest <= 0) { Debug.Log($"[GameSetup] 열쇠 {onTable}개를 할머니 책상 위에 둠"); return; }
 
+        // 판자로 막힌 방 안 자리 (망치로 부숴야 얻음)
+        if (lockedRoomKeySpot != null)
+        {
+            var key = MakeKeyObject().transform;
+            var spot = lockedRoomKeySpot.GetComponent<ItemSpot>();
+            if (spot != null) spot.PutInside(key);
+            else PutOnTop(key, lockedRoomKeySpot);
+            rest--;
+            Debug.Log("[GameSetup] 열쇠 1개: 판자 막힌 방 → " + lockedRoomKeySpot.name, key);
+            if (rest <= 0) return;
+        }
+
         // 후보: 서랍 + 냉장고 문 안쪽 같은 자리(ItemSpot)
         var spots = new List<System.Action<Transform>>();
         foreach (var d in FindObjectsByType<Drawer>(FindObjectsSortMode.None)) spots.Add(d.PutInside);
@@ -222,6 +534,21 @@ public class GameSetup : MonoBehaviour
         if (spots.Count == 0) { Debug.LogWarning("[GameSetup] 열쇠를 숨길 곳(서랍 / 냉장고)이 없음"); return; }
         for (int i = 0; i < rest; i++) spots[i % spots.Count](MakeKeyObject().transform);
         Debug.Log($"[GameSetup] 열쇠: 책상 위 {onTable}개 + {spots.Count}곳 중 랜덤 {rest}개");
+    }
+
+    // 가구 윗면 가운데에 올려놓기
+    static void PutOnTop(Transform item, Transform furniture)
+    {
+        var rs = furniture.GetComponentsInChildren<Renderer>();
+        if (rs.Length == 0) { item.position = furniture.position; return; }
+        Bounds b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
+        Vector3 top = new Vector3(b.center.x, b.max.y, b.center.z);
+        if (Physics.Raycast(top + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, 1f)) top = hit.point;
+        var irs = item.GetComponentsInChildren<Renderer>();
+        Bounds ib = irs.Length > 0 ? irs[0].bounds : new Bounds(item.position, Vector3.zero);
+        foreach (var r in irs) ib.Encapsulate(r.bounds);
+        item.position += top - new Vector3(ib.center.x, ib.min.y, ib.center.z);
+        item.SetParent(furniture, true);
     }
 
     void PlaceCanes()

@@ -51,6 +51,7 @@ public class MirrorReflection : MonoBehaviour
     {
         if (c != reflCam) return;
         body.Clear(); bodyModes.Clear();
+        HeldItem.SetMirrorView(true);   // 1인칭용 손전등/망치는 숨기고 손에 든 걸 보이게
         var player = FindFirstObjectByType<FirstPersonController>();
         if (player == null) return;
         foreach (var r in player.GetComponentsInChildren<SkinnedMeshRenderer>())
@@ -65,6 +66,7 @@ public class MirrorReflection : MonoBehaviour
     {
         if (c != reflCam) return;
         for (int i = 0; i < body.Count; i++) if (body[i] != null) body[i].shadowCastingMode = bodyModes[i];
+        HeldItem.SetMirrorView(false);
         body.Clear(); bodyModes.Clear();
     }
 

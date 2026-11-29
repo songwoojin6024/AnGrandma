@@ -14,7 +14,12 @@ public class ItemPickup : MonoBehaviour
     public bool alertsGrandma;
 
     // 2층에 놓인 아이템은 1층 전등 빛을 안 받게
-    void Start() { FloorLayer.Apply(gameObject); }
+    // 가구 그림자에 묻혀 안 보이지 않게 아이템은 그림자를 안 받음 (침대 밑 지팡이 등)
+    void Start()
+    {
+        FloorLayer.Apply(gameObject);
+        foreach (var r in GetComponentsInChildren<Renderer>(true)) r.receiveShadows = false;
+    }
 
     public Vector3 PromptPosition
     {

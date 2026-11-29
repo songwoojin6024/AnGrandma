@@ -1,0 +1,3 @@
+newmtl beartrap
+Kd 1 1 1
+map_Kd beartrap_base.png

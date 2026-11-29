@@ -1,0 +1,11 @@
+조각 plank_01_Planks_SHD_0 실제 크기 (0.01, 0.04, 0.00) 비율 6.0
+조각 plank_02_Planks_SHD_0 실제 크기 (0.01, 0.09, 0.00) 비율 7.5
+조각 plank_03_Planks_SHD_0 실제 크기 (0.02, 0.06, 0.00) 비율 3.8
+조각 plank_04_Planks_SHD_0 실제 크기 (0.01, 0.05, 0.00) 비율 6.5
+조각 plank_05_Planks_SHD_0 실제 크기 (0.01, 0.07, 0.00) 비율 9.5
+조각 plank_06_Broken_Planks_SHD_0 실제 크기 (0.01, 0.03, 0.00) 비율 2.7
+조각 post_01_Planks_SHD_0 실제 크기 (0.00, 0.03, 0.00) 비율 28.4
+조각 post_02_Planks_SHD_0 실제 크기 (0.00, 0.04, 0.00) 비율 31.3
+Plank_0 ← plank_05_Planks_SHD_0 (크기 (1.25, 0.19, 0.04))
+Plank_1 ← plank_02_Planks_SHD_0 (크기 (1.25, 0.19, 0.04))
+Plank_2 ← plank_04_Planks_SHD_0 (크기 (1.25, 0.19, 0.04))

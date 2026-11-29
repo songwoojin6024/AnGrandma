@@ -9,7 +9,10 @@ using UnityEngine.UI;
 /// </summary>
 public class DoorInteractor : MonoBehaviour
 {
-    public float interactDistance = 2.5f;
+    [Tooltip("문 / 아이템 / 판자에 손이 닿는 거리 (m)")]
+    public float reachDistance = 1.8f;
+    [Tooltip("오르골은 책상 안쪽에 있어서 조금 더 멀리서도 켤 수 있게")]
+    public float musicReachDistance = 2.6f;
     [Tooltip("장롱 / 침대에 숨을 수 있는 거리 (문보다 가까이 가야 함)")]
     public float hideDistance = 1.5f;
 
@@ -21,6 +24,9 @@ public class DoorInteractor : MonoBehaviour
     public string takeText = "Take";
     public string lockedText = "Locked";
     public string unlockText = "Unlock";
+    public string musicText = "Play music box";
+    public string breakText = "Break boards";
+    public string boardedText = "Boarded up";
     [Tooltip("문고리 위치에서 화면상으로 얼마나 띄울지 (픽셀)")]
     public Vector2 promptOffset = new Vector2(0f, 0f);
     public float fadeSpeed = 12f;
@@ -34,6 +40,8 @@ public class DoorInteractor : MonoBehaviour
     Texture2D keyE, keyQ;
     RawImage keyImage;
     ItemPickup targetItem;
+    MusicBox targetMusic;
+    Barricade targetBarricade;
     HidingSpot currentHide;
     Camera cam;
     FirstPersonController player;
@@ -55,35 +63,48 @@ public class DoorInteractor : MonoBehaviour
         currentHide = HidingSpot.Find(player);
         if (currentHide != null)
         {
-            targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null;
+            targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null; targetMusic = null; targetBarricade = null;
             if (ePressed && !currentHide.Busy) currentHide.Exit();
             UpdatePrompt();
             return;
         }
 
-        if (player != null && !player.enabled) { targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null; UpdatePrompt(); return; }   // 컷신 중
+        if (player != null && !player.enabled) { targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null; targetMusic = null; targetBarricade = null; UpdatePrompt(); return; }   // 컷신 중
 
         // 바라보는 문 / 숨는 곳 찾기 (3인칭이면 카메라가 뒤에 있으니 머리까지 거리만큼 더 멀리 봄, 내 몸은 무시)
-        targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null;
+        targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null; targetMusic = null; targetBarricade = null;
         float extra = player != null && player.cameraRoot != null
             ? Vector3.Distance(transform.position, player.cameraRoot.position) : 0f;
-        var hits = Physics.RaycastAll(transform.position, transform.forward, interactDistance + extra,
+        var hits = Physics.RaycastAll(transform.position, transform.forward, reachDistance + extra,
                                       ~0, QueryTriggerInteraction.Ignore);
         System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
         RaycastHit first = default; bool gotFirst = false;
+        bool musicFound = false;
         foreach (var h in hits)
         {
             if (player != null && h.collider.transform.IsChildOf(player.transform)) continue;
             if (!gotFirst) { first = h; gotFirst = true; }
             // 아이템: 바로 앞에 있거나, 처음 맞은 것(서랍 등) 뒤 30cm 안에 있으면 줍기 우선
             var item = h.collider.GetComponentInParent<ItemPickup>();
+            if (item != null)
+            {
+                var inDrawer = item.GetComponentInParent<Drawer>();
+                if (inDrawer != null && !inDrawer.IsOpen) item = null;   // 닫힌 서랍 안 아이템은 먼저 E 로 열어야 함
+            }
             if (item != null && h.distance - first.distance < 0.3f) { targetItem = item; break; }
+            // 오르골도 책상 / 가구 콜라이더에 살짝 가려져 있어도 바로 뒤(30cm 안)면 켤 수 있게
+            var mb = h.collider.GetComponentInParent<MusicBox>();
+            if (mb != null && h.distance - first.distance < 0.3f) { if (mb.CanPlay) targetMusic = mb; musicFound = true; break; }
             if (h.distance - first.distance >= 0.3f) break;
         }
         foreach (var h in hits)
         {
-            if (targetItem != null) break;
+            if (targetItem != null || musicFound) break;
             if (player != null && h.collider.transform.IsChildOf(player.transform)) continue;
+            var bar = h.collider.GetComponentInParent<Barricade>();
+            if (bar != null) { if (!bar.IsBroken && !bar.Busy) targetBarricade = bar; break; }
+            var music = h.collider.GetComponentInParent<MusicBox>();
+            if (music != null) { if (music.CanPlay) targetMusic = music; break; }   // 켜져 있거나 태엽 감는 중이면 안내 없음
             var drawer = h.collider.GetComponentInParent<Drawer>();
             if (drawer != null) { targetDrawer = drawer; break; }
             targetDoor = h.collider.GetComponentInParent<Door>();
@@ -97,12 +118,37 @@ public class DoorInteractor : MonoBehaviour
             break;   // 처음 맞은 물체가 문/숨는 곳이 아니면(벽 등) 없음
         }
 
-        if (PauseMenu.IsPaused) { targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null; }
-        if (Inventory.IsOpen) { targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null; }
+        // 오르골은 작아서 조준점이 살짝 빗나가면(책상 윗면 등) 안 잡힘 → 아무것도 못 찾았으면 굵은 시선으로 한 번 더
+        if (targetMusic == null && !musicFound && targetItem == null && targetDoor == null && targetSpot == null && targetDrawer == null && targetBarricade == null)
+        {
+            float best = float.MaxValue;
+            float musicReach = Mathf.Max(reachDistance, musicReachDistance) + extra;
+            // 오르골 거리만큼 멀리 본 시선에서 처음 맞는 물체 (벽 너머 판정용)
+            float wallDist = float.MaxValue;
+            foreach (var h in Physics.RaycastAll(transform.position, transform.forward, musicReach, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (player != null && h.collider.transform.IsChildOf(player.transform)) continue;
+                if (h.distance < wallDist) wallDist = h.distance;
+            }
+            foreach (var h in Physics.SphereCastAll(transform.position, 0.12f, transform.forward, musicReach, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (player != null && h.collider.transform.IsChildOf(player.transform)) continue;
+                var mb = h.collider.GetComponentInParent<MusicBox>();
+                if (mb == null || h.distance >= best) continue;
+                if (h.distance > wallDist + 0.4f) continue;   // 벽 너머는 X
+                best = h.distance;
+                targetMusic = mb.CanPlay ? mb : null;
+            }
+        }
+
+        if (PauseMenu.IsPaused) { targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null; targetMusic = null; targetBarricade = null; }
+        if (Inventory.IsOpen) { targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null; targetMusic = null; targetBarricade = null; }
         if (qPressed && targetItem != null) targetItem.PickUp();   // 아이템 줍기는 Q
         if (ePressed)
         {
             if (targetItem != null) { }
+            else if (targetBarricade != null) targetBarricade.TryHit();
+            else if (targetMusic != null) targetMusic.Play();
             else if (targetDrawer != null) targetDrawer.Toggle();
             else if (targetSpot != null) targetSpot.Enter(player);
             else if (targetDoor != null && targetDoor.TryUnlock()) targetDoor.Toggle(transform.position);
@@ -114,7 +160,7 @@ public class DoorInteractor : MonoBehaviour
     void UpdatePrompt()
     {
         if (promptGroup == null) return;
-        bool show = targetDoor != null || targetSpot != null || targetDrawer != null || targetItem != null || (currentHide != null && !currentHide.Busy);
+        bool show = targetDoor != null || targetSpot != null || targetDrawer != null || targetItem != null || targetMusic != null || targetBarricade != null || (currentHide != null && !currentHide.Busy);
         if (currentHide != null)
         {
             if (!show) { promptGroup.alpha = 0f; return; }   // 들어가고 나오는 중엔 안내 숨김
@@ -127,6 +173,14 @@ public class DoorInteractor : MonoBehaviour
             Vector3 world;
             if (keyImage != null) keyImage.texture = targetItem != null ? keyQ : keyE;
             if (targetItem != null) { promptLabel.text = takeText + " " + targetItem.displayName; world = targetItem.PromptPosition; }
+            else if (targetBarricade != null)
+            {
+                var sel = Inventory.Instance != null ? Inventory.Instance.SelectedItem : null;
+                bool hammer = sel != null && sel.id == Barricade.HammerId;
+                promptLabel.text = hammer ? $"{breakText} ({targetBarricade.Remaining})" : boardedText;   // 망치를 손에 들고 있을 때만 부수기
+                world = targetBarricade.PromptPosition;
+            }
+            else if (targetMusic != null) { promptLabel.text = musicText; world = targetMusic.PromptPosition; }
             else if (targetDrawer != null) { promptLabel.text = targetDrawer.IsOpen ? closeText : openText; world = targetDrawer.Center; }
             else if (targetSpot != null) { promptLabel.text = hideText; world = targetSpot.Center; }
             else if (targetDoor.locked)

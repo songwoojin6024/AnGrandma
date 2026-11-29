@@ -19,7 +19,7 @@ using UnityEngine.UI;
 [RequireComponent(typeof(NavMeshAgent))]
 public class GrandmaAI : MonoBehaviour
 {
-    public enum State { Sleeping, Patrolling, Returning, Waking, Chasing, Searching, Attacking, CheckingSpot }
+    public enum State { Sleeping, Patrolling, Returning, Waking, Chasing, Searching, Attacking, CheckingSpot, ToMusic, ToNoise }
     public static GrandmaAI Instance { get; private set; }
 
     [Header("참조 (Setup Grandma AI 메뉴가 자동으로 채움)")]
@@ -58,6 +58,10 @@ public class GrandmaAI : MonoBehaviour
     public float chaseSpeed = 3.4f;
     public float attackRange = 1.3f;
     public float searchTime = 8f;
+
+    [Header("테스트")]
+    [Tooltip("테스트용: 할머니가 아무것도 안 하고 그 자리에 가만히 있음 (안 깨고, 안 쫓아옴). 다 만들면 끄기")]
+    public bool testIdle = true;
 
     [Header("감지")]
     public float runNoise = 12f;
@@ -224,6 +228,7 @@ public class GrandmaAI : MonoBehaviour
         if (GameOver) return;
         lastKnown = thrownFrom;
         if (headHit) PlayHurt();   // 얼굴에 맞으면 항상 신음 소리 (맞혔다는 걸 알 수 있게)
+        if (testIdle) return;
         // 걷기 / 추격 / 찾기 / 숨는 곳 확인 중이면 멈춤 (앉아 있거나, 화내는 연출 / 공격 중엔 멈추지 않고 알아채기만)
         bool walking = agent.enabled && (Current == State.Patrolling || Current == State.Returning ||
                                          Current == State.Chasing || Current == State.Searching || Current == State.CheckingSpot);
@@ -239,6 +244,25 @@ public class GrandmaAI : MonoBehaviour
             return;
         }
         Alert(thrownFrom);
+    }
+
+    /// <summary>곰덫이 닫힐 수 있는 상태 (걸어 다니는 중일 때만, 앉아 있을 땐 X)</summary>
+    public bool CanBeTrapped => !GameOver && agent.enabled && stunUntil <= 0f && Current != State.Sleeping && Current != State.Waking && Current != State.Attacking;
+
+    /// <summary>곰덫을 밟음 (BearTrap 이 호출): 달걀 얼굴 맞았을 때 신음 소리 + time 초 동안 못 움직임</summary>
+    public void StepOnTrap(Vector3 trapPos, float time)
+    {
+        if (GameOver) return;
+        PlayHurt();
+        if (testIdle || !agent.enabled) return;
+        if (Current == State.CheckingSpot) { EndCheck(); Current = State.Searching; }
+        stunUntil = Time.time + time;
+        agent.isStopped = true;
+        agent.velocity = Vector3.zero;
+        agent.Warp(new Vector3(trapPos.x, transform.position.y, trapPos.z));   // 발이 덫 안에
+        anim.SetFloat(SpeedHash, 0f);
+        int hitState = Animator.StringToHash("HeadHit");
+        if (anim.HasState(0, hitState)) anim.CrossFadeInFixedTime(hitState, 0.1f);
     }
 
     void PlayHurt()
@@ -259,6 +283,194 @@ public class GrandmaAI : MonoBehaviour
         }
         hurtSrc.pitch = Random.Range(0.93f, 1.05f);
         hurtSrc.PlayOneShot(hurtSrc.clip, hurtVolume);
+    }
+
+    // ------------------------------------------------------------------ 오르골
+    [Header("오르골")]
+    [Tooltip("화나기 전 오르골 쪽으로 걸어가는 속도")]
+    public float musicWalkSpeed = 1.3f;
+    [Tooltip("오르골 끄는 데 걸리는 시간 (초)")]
+    public float musicTurnOffTime = 2f;
+    MusicBox musicTarget;
+    bool musicTurningOff;
+    float musicTimer, musicGiveUp;
+
+    /// <summary>
+    /// 큰 소리 (판자 부수는 소리 등). radius 안이면: 화나기 전엔 알아채서 화냄, 화난 상태면 그 자리로 달려감.
+    /// 쫓는 중 / 공격 중 / 멈춰 있을 땐 무시
+    /// </summary>
+    public void HearNoise(Vector3 pos, float radius)
+    {
+        if (testIdle) return;
+        if (GameOver || IsStunned) return;
+        if (Current == State.Chasing || Current == State.Attacking || Current == State.Waking) return;
+        if ((transform.position - pos).sqrMagnitude > radius * radius) return;
+        if (!IsAngry || Current == State.Sleeping) { Alert(pos); return; }
+        if (Current == State.CheckingSpot) EndCheck();
+        lastKnown = pos;
+        Current = State.Searching;
+        timer = searchTime;
+        rushing = true;
+        rushEnd = Time.time + 10f;
+        agent.isStopped = false;
+        agent.speed = chaseSpeed;
+        ResetSweep();
+        agent.SetDestination(pos);
+    }
+
+    /// <summary>오르골이 켜졌을 때 (MusicBox 가 호출). 쫓는 중 / 공격 중 / 멈춰 있을 땐 무시</summary>
+    // ------------------------------------------------------------------ 접시 깨지는 소리
+    [Header("접시 깨지는 소리")]
+    [Tooltip("깨진 곳으로 가는 동안 시야 거리 배율 (작을수록 덜 보임)")]
+    [Range(0.2f, 1f)] public float noiseViewScale = 0.6f;
+    [Tooltip("깨진 접시 치우는 시간 (초)")]
+    public float noiseCleanTime = 3f;
+    [Tooltip("치운 뒤 그 근처를 둘러보는 지점 수 / 반경 (m)")]
+    public int noisePatrolPoints = 3;
+    public float noisePatrolRadius = 5f;
+
+    Vector3 noisePos;
+    bool noiseCleaning;
+    float noiseTimer, noiseGiveUp;
+
+    /// <summary>
+    /// 접시가 깨짐 (PlateProjectile 이 호출).
+    /// 화나기 전 / 자는 중: 일어나서 천천히 가서 → 깨진 조각 치우고 → 그 근처 순찰 → 다시 의자로 가서 잠.
+    /// 화난 뒤: 그 자리로 달려가서 찾음.
+    /// </summary>
+    public void HearPlate(Vector3 pos, float radius)
+    {
+        if (testIdle) return;
+        if (GameOver || IsStunned) return;
+        if (Current == State.Chasing || Current == State.Attacking || Current == State.Waking) return;
+        if ((transform.position - pos).sqrMagnitude > radius * radius) return;
+        if (IsAngry && Current != State.Sleeping) { HearNoise(pos, radius); return; }
+        if (Current == State.Sleeping) { StartCoroutine(StandUpThen(() => GoToNoise(pos))); return; }
+        if (Current == State.CheckingSpot) EndCheck();
+        GoToNoise(pos);
+    }
+
+    void GoToNoise(Vector3 pos)
+    {
+        FindHomeDoors();
+        noisePos = pos;
+        if (NavMesh.SamplePosition(pos, out NavMeshHit hit, 2f, NavMesh.AllAreas)) noisePos = hit.position;
+        noiseCleaning = false;
+        noiseGiveUp = Time.time + 40f;
+        Current = State.ToNoise;
+        agent.isStopped = false;
+        agent.speed = musicWalkSpeed;
+        agent.SetDestination(noisePos);
+    }
+
+    void UpdateToNoise()
+    {
+        // 가는 동안: 시야는 좁게 (소리 난 쪽에 정신 팔림), 발소리는 그대로 들음
+        if (DetectPlayer(1f, true, out Vector3 pos, false, noiseViewScale)) { Alert(pos); return; }
+        if (Time.time > noiseGiveUp) { BeginNoisePatrol(); return; }
+
+        if (noiseCleaning)
+        {
+            agent.isStopped = true;
+            anim.SetFloat(SpeedHash, 0f, 0.1f, Time.deltaTime);
+            noiseTimer -= Time.deltaTime;
+            if (noiseTimer <= 0f)
+            {
+                foreach (var sh in FindObjectsByType<PlateShard>(FindObjectsSortMode.None))   // 깨진 조각 치우기
+                    if ((sh.transform.position - noisePos).sqrMagnitude < 9f) Destroy(sh.gameObject);
+                BeginNoisePatrol();
+            }
+            return;
+        }
+
+        Vector3 flat = noisePos - transform.position; flat.y = 0f;
+        bool arrived = flat.magnitude < 1.0f || (!agent.pathPending && agent.remainingDistance < 0.5f);
+        if (!arrived) return;
+        noiseCleaning = true;
+        noiseTimer = noiseCleanTime;
+        agent.isStopped = true;
+        agent.velocity = Vector3.zero;
+    }
+
+    void BeginNoisePatrol()
+    {
+        noiseCleaning = false;
+        agent.isStopped = false;
+        Current = State.Patrolling;   // 다 돌면 의자로 돌아가서 잠 (NextPatrolPoint → Returning)
+        patrolQueue.Clear();
+        for (int i = 0; i < noisePatrolPoints; i++) patrolQueue.Enqueue(RandomPointNear(noisePos, noisePatrolRadius));
+        agent.speed = calmSpeed;
+        NextPatrolPoint();
+    }
+
+    public void HearMusic(MusicBox box)
+    {
+        if (testIdle) return;
+        if (GameOver || box == null || IsStunned) return;
+        if (Current == State.Chasing || Current == State.Attacking || Current == State.Waking) return;
+        if (Current == State.Sleeping) { StartCoroutine(StandUpThen(() => GoToMusic(box))); return; }   // 의자에서 일어나서 감
+        if (Current == State.CheckingSpot) EndCheck();
+        GoToMusic(box);
+    }
+
+    void GoToMusic(MusicBox box)
+    {
+        FindHomeDoors();
+        musicTarget = box;
+        musicTurningOff = false;
+        musicGiveUp = Time.time + 40f;
+        Current = State.ToMusic;
+        agent.isStopped = false;
+        agent.speed = IsAngry ? searchSpeed : musicWalkSpeed;   // 화났으면 빠르게, 아니면 궁금해하며 걸어감
+        Vector3 target = box.transform.position;
+        if (NavMesh.SamplePosition(target, out NavMeshHit hit, 2f, NavMesh.AllAreas)) target = hit.position;
+        agent.SetDestination(target);
+    }
+
+    void UpdateToMusic()
+    {
+        // 가는 길에 플레이어가 보이면 (발소리는 음악 때문에 안 들림)
+        if (DetectPlayer(1f, true, out Vector3 pos))
+        {
+            musicTarget = null;
+            if (IsAngry) { lastKnown = pos; Current = State.Chasing; } else Alert(pos);
+            return;
+        }
+        if (musicTarget == null || Time.time > musicGiveUp) { FinishMusic(); return; }
+
+        if (musicTurningOff)
+        {
+            agent.isStopped = true;
+            Vector3 d = musicTarget.transform.position - transform.position; d.y = 0f;
+            if (d.sqrMagnitude > 0.01f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(d), Time.deltaTime * 6f);
+            musicTimer -= Time.deltaTime;
+            if (musicTimer <= 0f) { musicTarget.TurnOff(); FinishMusic(); }
+            return;
+        }
+
+        Vector3 flat = musicTarget.transform.position - transform.position; flat.y = 0f;
+        bool arrived = flat.magnitude < 1.3f || (!agent.pathPending && agent.remainingDistance < 0.6f);
+        if (!arrived) return;
+        if (musicTarget.IsPlaying) { musicTurningOff = true; musicTimer = musicTurnOffTime; agent.isStopped = true; }   // 서서 2초 동안 끔
+        else FinishMusic();   // 이미 저절로 꺼졌으면 바로 다음 행동
+    }
+
+    void FinishMusic()
+    {
+        musicTarget = null;
+        musicTurningOff = false;
+        agent.isStopped = false;
+        if (IsAngry)
+        {
+            // 화난 상태: 오르골 주변을 찾음
+            Current = State.Searching;
+            timer = searchTime;
+            rushing = false;
+            agent.speed = searchSpeed;
+            lastKnown = transform.position;
+            ResetSweep();
+        }
+        else BeginPatrol();   // 화나기 전: 다시 순찰
     }
 
     // 멈춤이 끝나면: 화나기 전이면 화내고, 화난 상태면 던진 곳으로 달려감
@@ -366,6 +578,12 @@ public class GrandmaAI : MonoBehaviour
     void Update()
     {
         if (GameOver) { if (!endingActive && agent.enabled) agent.isStopped = true; return; }
+        if (testIdle)   // 테스트: 가만히 (의자에 앉아 있으면 흔들의자는 계속 따라감)
+        {
+            if (agent.enabled) agent.isStopped = true;
+            else if (Current == State.Sleeping) SnapToSeat();
+            return;
+        }
 
         // 플레이어가 장롱/침대에 들어가고 나오는 연출 중에는 할머니도 그 자리에 멈춤
         if (HidingSpot.AnyBusy)
@@ -391,6 +609,8 @@ public class GrandmaAI : MonoBehaviour
             case State.Chasing:    UpdateChasing(); break;
             case State.Searching:  UpdateSearching(); break;
             case State.CheckingSpot: UpdateCheckingSpot(); break;
+            case State.ToMusic:    UpdateToMusic(); break;
+            case State.ToNoise:    UpdateToNoise(); break;
         }
         if (agent.enabled) anim.SetFloat(SpeedHash, agent.velocity.magnitude, 0.1f, Time.deltaTime);
         OpenDoorsAhead();
@@ -653,6 +873,7 @@ public class GrandmaAI : MonoBehaviour
 
     public void Alert(Vector3 position)
     {
+        if (testIdle) return;
         lastKnown = position;
         if (IsAngry)
         {
@@ -794,6 +1015,7 @@ public class GrandmaAI : MonoBehaviour
     {
         if (GameOver) return;
         GameOver = true;
+        CameraShake.Shake(1f, 0.5f);   // 지팡이에 맞아서 CAUGHT! 뜨는 순간 화면이 잠깐 크게 흔들림
         foreach (var p in FindObjectsByType<FirstPersonController>(FindObjectsSortMode.None)) p.Die();   // 쓰러지는 동작 + 조작 끄기
         var c = new GameObject("CaughtCanvas", typeof(Canvas), typeof(CanvasScaler)).GetComponent<Canvas>();
         c.renderMode = RenderMode.ScreenSpaceOverlay; c.sortingOrder = 300;
@@ -818,7 +1040,7 @@ public class GrandmaAI : MonoBehaviour
     }
 
     // ------------------------------------------------------------------ 감지
-    bool DetectPlayer(float hearingScale, bool canSee, out Vector3 pos, bool chasing = false)
+    bool DetectPlayer(float hearingScale, bool canSee, out Vector3 pos, bool chasing = false, float viewScale = 1f)
     {
         pos = Vector3.zero;
         Vector3 eye = head != null ? head.position : transform.position + Vector3.up * 1.4f;
@@ -830,14 +1052,14 @@ public class GrandmaAI : MonoBehaviour
             bool clear = HasLineOfSight(eye, target, p.transform);
 
             // 시야
-            if (canSee && dist < viewDistance * (chasing ? 1.5f : 1f) && clear)
+            if (canSee && dist < viewDistance * viewScale * (chasing ? 1.5f : 1f) && clear)
             {
                 float ang = Vector3.Angle(transform.forward, target - eye);
                 if (ang < viewAngle || chasing) { pos = p.transform.position; lastSeenTime = Time.time; return true; }
             }
 
-            // 발소리
-            if (p.enabled && p.CurrentSpeed > 0.05f)
+            // 발소리 (오르골이 켜져 있으면 음악 때문에 못 들음)
+            if (p.enabled && p.CurrentSpeed > 0.05f && !MusicBox.AnyPlaying)
             {
                 // runAlertTime 초 이상 계속 뛰면 집 안 어디서든 바로 들킴 (화나기 전/후 모두)
                 if (p.IsRunning && RunTime(p) >= runAlertTime) { pos = p.transform.position; return true; }
@@ -1038,7 +1260,8 @@ public class GrandmaAI : MonoBehaviour
             var d = c.GetComponentInParent<Door>();
             if (d == null || d.IsOpen || d.furnitureDoor || c.GetComponentInParent<HidingSpot>() != null) continue;   // 장롱 / 냉장고 문은 제외
             // 화났을 때와 의자로 돌아갈 때만 문을 염. 평소 순찰 중 (플레이어가 닫은) 문을 만나면 다른 곳으로
-            if (IsAngry || Current == State.Returning) d.Toggle(transform.position);
+            // 화났을 때, 의자로 돌아갈 때, 오르골 / 깨진 접시 소리 쪽으로 갈 때는 문을 열고 지나감
+            if (IsAngry || Current == State.Returning || Current == State.ToMusic || Current == State.ToNoise) d.Toggle(transform.position);
             else if (Current == State.Patrolling && homeDoors.Contains(d))
             {
                 d.Toggle(transform.position);   // 평소 순찰: 할머니 방 문은 스스로 열고 나감

@@ -2,8 +2,9 @@ using UnityEngine;
 using UnityEngine.AI;
 
 /// <summary>
-/// 발소리. 애니메이션의 발 뼈(왼발/오른발) 높이를 보고, 내려가던 발이 땅에 닿는 순간마다 소리를 냄
-/// → 걷기 / 뛰기 / 웅크리기 모션 속도가 달라도 발이 닿는 타이밍에 맞음.
+/// 발소리. 걷기 / 뛰기 / 웅크려 걷기 애니메이션에 넣어 둔 애니메이션 이벤트(FootStep)가 오면 그 순간 소리를 냄
+/// (발이 땅에 닿는 프레임). 이벤트가 없는 동작일 땐 예전처럼 발 뼈(왼발/오른발) 높이로 판정.
+/// 소리 파일 / 크기 / 음높이는 두 방식 모두 같음.
 /// 플레이어(FirstPersonController)와 할머니(GrandmaAI)가 Awake 에서 자동으로 붙임.
 /// </summary>
 public class Footsteps : MonoBehaviour
@@ -47,6 +48,9 @@ public class Footsteps : MonoBehaviour
     bool moving;            // 지금 걷는 중인지 (멈췄다 출발하는 순간 잡기)
     float moveStart;
     bool firstStepPending;
+    float lastEventTime = -10f;
+    /// <summary>최근에 애니메이션 발소리 이벤트가 오고 있는지 (오고 있으면 뼈 판정은 쉼)</summary>
+    bool EventsActive => Time.time - lastEventTime < 0.8f;
 
     void Awake()
     {
@@ -62,6 +66,9 @@ public class Footsteps : MonoBehaviour
             lFoot = anim.GetBoneTransform(HumanBodyBones.LeftFoot);
             rFoot = anim.GetBoneTransform(HumanBodyBones.RightFoot);
         }
+        // 애니메이션 이벤트는 Animator 가 붙은 오브젝트로 오므로 그쪽에 전달용 컴포넌트
+        if (anim != null && anim.GetComponent<FootstepEventRelay>() == null) anim.gameObject.AddComponent<FootstepEventRelay>().target = this;
+        else if (anim != null) anim.GetComponent<FootstepEventRelay>().target = this;
 
         src = gameObject.AddComponent<AudioSource>();
         src.playOnAwake = false;
@@ -111,6 +118,8 @@ public class Footsteps : MonoBehaviour
             if (Time.time - lastStepTime > 0.18f) Step();
         }
 
+        if (EventsActive) { distSinceStep = Mathf.Min(distSinceStep, StrideLength()); return; }   // 애니메이션 이벤트가 담당
+
         if (lFoot != null && rFoot != null)
         {
             // 아래에 있는 발이 바뀌는 순간 = 앞으로 나간 발이 땅에 닿은 순간
@@ -126,6 +135,18 @@ public class Footsteps : MonoBehaviour
             if (distSinceStep > StrideLength() * 1.6f) Step();
         }
         else if (distSinceStep > StrideLength()) Step();
+    }
+
+    /// <summary>애니메이션 이벤트 FootStep (FootstepEventRelay 가 전달)</summary>
+    public void OnAnimFootStep(AnimationEvent e)
+    {
+        if (e != null && e.animatorClipInfo.clip != null && e.animatorClipInfo.weight < 0.45f) return;   // 섞이는 중인 약한 동작은 무시 (두 번 나는 것 방지)
+        lastEventTime = Time.time;
+        bool active = player != null ? player.enabled && !player.IsDead : (agent == null || agent.enabled);
+        bool grounded = cc == null || cc.isGrounded;
+        if (!active || !grounded || speed < minMoveSpeed) return;
+        if (Time.time - lastStepTime < 0.18f) return;   // 출발 첫 걸음과 겹치면 건너뜀
+        Step();
     }
 
     float StrideLength() => speed > 3f ? 1.2f : speed > 1.2f ? 0.75f : 0.55f;
@@ -157,4 +178,11 @@ public class Footsteps : MonoBehaviour
         src.pitch = pitch;
         src.PlayOneShot(clip, Mathf.Clamp01(vol * boost));
     }
+}
+
+/// <summary>Animator 오브젝트에서 받은 FootStep 애니메이션 이벤트를 Footsteps 로 전달</summary>
+public class FootstepEventRelay : MonoBehaviour
+{
+    public Footsteps target;
+    public void FootStep(AnimationEvent e) { if (target != null) target.OnAnimFootStep(e); }
 }

@@ -16,6 +16,10 @@ public class Drawer : MonoBehaviour
     Coroutine moving;
 
     public Vector3 Center => Bounds().center;
+    /// <summary>서랍이 빠지는 앞쪽 방향</summary>
+    public Vector3 Front { get; private set; }
+    /// <summary>서랍 범위 (안에 든 아이템 제외)</summary>
+    public Bounds DrawerBounds => Bounds();
 
     void Start()
     {
@@ -38,6 +42,7 @@ public class Drawer : MonoBehaviour
         if (dir.sqrMagnitude < 1e-4f) dir = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
         dir = Mathf.Abs(dir.x) > Mathf.Abs(dir.z) ? new Vector3(Mathf.Sign(dir.x), 0, 0) : new Vector3(0, 0, Mathf.Sign(dir.z));
         float depth = Mathf.Abs(Vector3.Dot(mine.size, new Vector3(Mathf.Abs(dir.x), 0, Mathf.Abs(dir.z))));
+        Front = dir;
         closedPos = transform.position;
         openPos = closedPos + dir * depth * openAmount;
     }

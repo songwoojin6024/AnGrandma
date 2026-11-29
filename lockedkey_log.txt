@@ -1,0 +1,1 @@
+연결: ItemSpot (열쇠 숨기는 자리) (부모 G_Nightstand)

@@ -1,0 +1,2 @@
+프리팹 저장: Assets/Models/bear trap/BearTrap.prefab (원래 크기 (0.25, 0.05, 0.29), 배율 1.10)
+아이콘 만듦

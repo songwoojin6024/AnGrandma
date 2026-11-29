@@ -1,0 +1,75 @@
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/U_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.005 y=3.07 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/L_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.005 y=3.05 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/X_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.006 y=3.53 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/X_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.001 y=3.29 active=True
+O Drawer Furniture/Study/Desk (Model) (1)/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.003 y=0.69 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/L_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.002 y=3.05 active=True
+O Drawer Furniture/Bedroom 3/Bedroom_3_Wardrobe/Model/79e8ce0c4fe24040a6263046212e6a70.fbx/RootNode/PravyjJashik y=0.16 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/U_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer y=3.59 active=True
+O Drawer Furniture/Study/Desk (Model)/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.005 y=0.17 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/B_Wardrobe/Model/79e8ce0c4fe24040a6263046212e6a70.fbx/RootNode/LevyjJashik y=3.06 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/B_Wardrobe/Model (1)/79e8ce0c4fe24040a6263046212e6a70.fbx/RootNode/PravyjJashik y=3.06 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/L_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.006 y=3.53 active=True
+O Drawer Furniture/Bedroom 2/Bedroom_2_Wardrobe/Model/79e8ce0c4fe24040a6263046212e6a70.fbx/RootNode/PravyjJashik y=0.16 active=True
+O Drawer Furniture/Study/Desk (Model) (1)/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.005 y=0.17 active=True
+O Drawer Furniture/Study/Desk (Model)/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer y=0.69 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/P_Wardrobe/Model/79e8ce0c4fe24040a6263046212e6a70.fbx/RootNode/LevyjJashik y=3.06 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/X_Wardrobe/Model/79e8ce0c4fe24040a6263046212e6a70.fbx/RootNode/LevyjJashik y=3.06 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/X_Wardrobe/Model/79e8ce0c4fe24040a6263046212e6a70.fbx/RootNode/PravyjJashik y=3.06 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/X_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer y=3.53 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/G_Wardrobe/Model/79e8ce0c4fe24040a6263046212e6a70.fbx/RootNode/PravyjJashik y=3.06 active=True
+O Drawer Furniture/Study/Desk (Model)/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.004 y=0.42 active=True
+O Drawer Furniture/Bedroom (Grandma)/Bedroom_Grandma_Wardrobe/Model/79e8ce0c4fe24040a6263046212e6a70.fbx/RootNode/PravyjJashik y=0.16 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/L_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.001 y=3.29 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/B_Wardrobe/Model/79e8ce0c4fe24040a6263046212e6a70.fbx/RootNode/PravyjJashik y=3.06 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/P_Wardrobe/Model/79e8ce0c4fe24040a6263046212e6a70.fbx/RootNode/PravyjJashik y=3.06 active=True
+O Drawer Furniture/Study/Desk (Model)/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.002 y=0.17 active=True
+O Drawer Furniture/Study/Desk (Model) (1)/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer y=0.69 active=True
+O Drawer Furniture/Study/Desk (Model) (1)/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.004 y=0.42 active=True
+O Drawer Furniture/Bedroom 2/Bedroom_2_Wardrobe/Model/79e8ce0c4fe24040a6263046212e6a70.fbx/RootNode/LevyjJashik y=0.16 active=True
+O Drawer Furniture/Bedroom 3/Bedroom_3_Wardrobe/Model/79e8ce0c4fe24040a6263046212e6a70.fbx/RootNode/LevyjJashik y=0.16 active=True
+O Drawer Furniture/Study/Desk (Model) (1)/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.001 y=0.42 active=True
+O Drawer Furniture/Study/Desk (Model) (1)/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.006 y=0.69 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/G_Wardrobe/Model/79e8ce0c4fe24040a6263046212e6a70.fbx/RootNode/LevyjJashik y=3.06 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/X_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.004 y=3.29 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/U_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.004 y=3.32 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/L_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.004 y=3.29 active=True
+O Drawer Furniture/Study/Desk (Model) (1)/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.002 y=0.17 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/U_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.002 y=3.07 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/X_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.003 y=3.53 active=True
+O Drawer Furniture/Study/Desk (Model)/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.001 y=0.42 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/B_Wardrobe/Model (1)/79e8ce0c4fe24040a6263046212e6a70.fbx/RootNode/LevyjJashik y=3.06 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/U_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.006 y=3.59 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/X_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.005 y=3.05 active=True
+O Drawer Furniture/Bedroom (Grandma)/Bedroom_Grandma_Wardrobe/Model/79e8ce0c4fe24040a6263046212e6a70.fbx/RootNode/LevyjJashik y=0.16 active=True
+O Drawer Furniture/Study/Desk (Model)/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.003 y=0.69 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/L_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer y=3.53 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/U_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.001 y=3.32 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/X_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.002 y=3.05 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/U_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.003 y=3.59 active=True
+O Drawer Furniture/Study/Desk (Model)/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.006 y=0.69 active=True
+X Drawer GrandmaHouse/2F_Rooms/2F_Furniture/L_Desk/47870373f04141dd9117b6ff8909f903.fbx/RootNode/Drawer.003 y=3.53 active=True
+O Spot Furniture/Storage/Storage_Shelf (Model) (1)/ItemSpot (열쇠 숨기는 자리) y=0.68 active=True
+X Spot GrandmaHouse/Props/tea_table 1/KeySpot_2 y=0.95 active=True
+X Spot GrandmaHouse/Props/tea_table 1/KeySpot_1 y=0.95 active=True
+O Spot Furniture/Kitchen/Kitchen_DiningTable (Model)/ItemSpot (열쇠 숨기는 자리) (1) y=0.79 active=True
+X Spot GrandmaHouse/2F_Rooms/2F_Furniture/H_Sideboard/ItemSpot (열쇠 숨기는 자리) y=2.99 active=True
+X Spot GrandmaHouse/2F_Rooms/2F_Furniture/L_Bookshelf_1/ItemSpot (열쇠 숨기는 자리) y=3.80 active=True
+X Spot GrandmaHouse/2F_Rooms/2F_Furniture/U_Cupboard/ItemSpot (열쇠 숨기는 자리) y=3.68 active=True
+O Spot Furniture/Storage/Storage_Shelf (Model)/ItemSpot (열쇠 숨기는 자리) y=0.68 active=True
+X Spot GrandmaHouse/2F_Rooms/2F_Furniture/B_Nightstand_R/ItemSpot (열쇠 숨기는 자리) y=3.15 active=True
+X Spot GrandmaHouse/2F_Rooms/2F_Furniture/U_Shelf/ItemSpot (열쇠 숨기는 자리) y=3.87 active=True
+O Spot GrandmaHouse/1F_Decorations/tv_desk/ItemSpot (열쇠 숨기는 자리) y=0.09 active=True
+O Spot Furniture/Kitchen/Kitchen_Counter (Model) (2)/ItemSpot (열쇠 숨기는 자리) (1) y=0.87 active=True
+O Spot Furniture/Kitchen/Kitchen_Counter (Model) (1)/ItemSpot (열쇠 숨기는 자리) (1) y=1.27 active=True
+X Spot GrandmaHouse/2F_Rooms/2F_Furniture/Y_Cabinet/ItemSpot (열쇠 숨기는 자리) y=2.99 active=True
+O Spot Furniture/Kitchen/Kitchen_DiningTable (Model)/ItemSpot (열쇠 숨기는 자리) y=0.79 active=True
+X Spot GrandmaHouse/2F_Rooms/2F_Furniture/B_Nightstand_L/ItemSpot (열쇠 숨기는 자리) y=3.15 active=True
+X Spot Furniture/Kitchen/Kitchen_Counter (Model)/ItemSpot (열쇠 숨기는 자리) (1) y=1.67 active=True
+O Spot Furniture/Kitchen/Kitchen_Counter (Model) (2)/ItemSpot (열쇠 숨기는 자리) y=0.87 active=True
+X Spot GrandmaHouse/2F_Rooms/2F_Furniture/L_Bookshelf_3/ItemSpot (열쇠 숨기는 자리) y=3.80 active=True
+O Spot Furniture/Kitchen/Kitchen_Counter (Model) (1)/ItemSpot (열쇠 숨기는 자리) y=1.27 active=True
+X Spot GrandmaHouse/2F_Rooms/2F_Furniture/G_Nightstand/ItemSpot (열쇠 숨기는 자리) y=3.15 active=True
+X Spot Furniture/Kitchen/Kitchen_Counter (Model)/ItemSpot (열쇠 숨기는 자리) y=1.67 active=True
+X Spot GrandmaHouse/2F_Rooms/2F_Furniture/H_Bookshelf_2/ItemSpot (열쇠 숨기는 자리) y=3.80 active=True
+후보 29곳

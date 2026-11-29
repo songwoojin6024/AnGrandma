@@ -1,0 +1,8 @@
+건너뜀 (발이 안 움직임): Idle_A @ Assets/Hodaart/StylizedCharacterCollection1/Animations/Idle_A.anim
+건너뜀 (발이 안 움직임): mixamo.com @ Assets/Animations/Slow Walk.fbx
+OK Walk_A.anim [Walk_A] 길이 1.03s → 발소리 2번: 0.31, 0.82
+OK Run_A.anim [Run_A] 길이 0.70s → 발소리 2번: 0.16, 0.48
+건너뜀 (발이 안 움직임): mixamo.com @ Assets/Animations/Crouching Idle.fbx
+건너뜀 (발이 안 움직임): mixamo.com @ Assets/Animations/Crouched Walking.fbx
+OK Walk_Sad.anim [Walk_Sad] 길이 1.47s → 발소리 2번: 0.42, 1.19
+OK Run_B.anim [Run_B] 길이 0.73s → 발소리 2번: 0.18, 0.51

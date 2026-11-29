@@ -1,0 +1,8 @@
+[오르골] GrandmaHouse/2F_Rooms/2F_Furniture/MusicBox pos (21.25, 3.66, -19.40) scale (1.00, 1.00, 1.00)
+   콜라이더 BoxCollider on MusicBox enabled=True trigger=False bounds (21.25, 3.75, -19.40) size (0.24, 0.23, 0.19)
+[오르골] Furniture/Study/MusicBox pos (12.95, 0.82, -0.78) scale (1.00, 1.00, 1.00)
+   콜라이더 BoxCollider on MusicBox enabled=True trigger=False bounds (12.95, 0.92, -0.78) size (0.24, 0.23, 0.19)
+[오르골] GrandmaHouse/2F_Rooms/2F_Furniture/Y_Cabinet/Y_Gramophone pos (27.03, 3.82, -4.45) scale (1.00, 1.00, 1.00)
+   콜라이더 MeshCollider on button enabled=True trigger=False bounds (27.03, 3.97, -4.22) size (0.02, 0.05, 0.11)
+   콜라이더 MeshCollider on gramophone enabled=True trigger=False bounds (27.05, 4.13, -4.48) size (0.53, 0.61, 0.53)
+   콜라이더 MeshCollider on record enabled=True trigger=False bounds (27.03, 4.06, -4.45) size (0.35, 0.05, 0.35)

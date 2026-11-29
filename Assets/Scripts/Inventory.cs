@@ -272,12 +272,12 @@ public class Inventory : MonoBehaviour
         var dr = bagDesc.rectTransform; dr.anchorMin = dr.anchorMax = new Vector2(0.5f, 0f);
         dr.anchoredPosition = new Vector2(-80, 60); dr.sizeDelta = new Vector2(700, 40);
 
-        // ---- 항상 보이는 단축 칸 (화면 오른쪽 아래, 숫자 1~6)
+        // ---- 항상 보이는 단축 칸 (화면 왼쪽 아래, 숫자 1~6) — 오른쪽 아래는 스태미나 바
         var bar = new GameObject("Hotbar", typeof(RectTransform));
         bar.transform.SetParent(canvasGo.transform, false);
         var barRt = bar.GetComponent<RectTransform>();
-        barRt.anchorMin = barRt.anchorMax = new Vector2(1f, 0f); barRt.pivot = new Vector2(1f, 0f);
-        barRt.anchoredPosition = new Vector2(-30, 30); barRt.sizeDelta = new Vector2(6 * 92, 92);
+        barRt.anchorMin = barRt.anchorMax = new Vector2(0f, 0f); barRt.pivot = new Vector2(0f, 0f);
+        barRt.anchoredPosition = new Vector2(30, 30); barRt.sizeDelta = new Vector2(6 * 92, 92);
         for (int i = 0; i < SlotCount; i++)
         {
             var f = new GameObject("Bar" + i, typeof(RectTransform), typeof(RawImage));

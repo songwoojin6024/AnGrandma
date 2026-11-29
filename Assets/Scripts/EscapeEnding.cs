@@ -9,7 +9,8 @@ using UnityEngine.UI;
 ///  1) 현관을 나가 몇 걸음 걸으면 1~2걸음 사이에 화면이 검게 바뀜
 ///  2) 텅 빈 거실, 흔들의자가 혼자 천천히 흔들림
 ///  3) 지팡이를 잃은 할머니가 비틀거리며 들어와 의자에 털썩 앉음 → 의자가 크게 흔들림
-///  4) "삐걱... 흔들의자가 다시 움직인다."  → 화면이 어두워지고 YOU ESCAPED → 메인 메뉴
+///  4) "삐걱... 흔들의자가 다시 움직인다."  → 화면이 어두워지고 YOU ESCAPED
+///  5) 이번 탈출 시간 (최고 기록이면 NEW RECORD!) → MAIN MENU 를 누르면 메인 메뉴로
 /// EscapeZone 이 EscapeEnding.Play(player) 로 시작.
 /// </summary>
 public class EscapeEnding : MonoBehaviour
@@ -17,12 +18,13 @@ public class EscapeEnding : MonoBehaviour
     public static bool Playing { get; private set; }
 
     // 엔딩 장면 밝기 (1 = 그대로). 낮을수록 어둡고, 의자 근처만 촛불처럼 은은하게
-    const float EndingLightScale = 0.3f;
-    const float EndingVignette = 0.75f;
+    const float EndingLightScale = 0.22f;
+    const float EndingVignette = 0.82f;
 
     const string MainMenuScene = "MainMenu";
 
     FirstPersonController player;
+    float escapeTime;   // 게임 시작부터 탈출까지 (일시정지 시간 제외)
     Canvas canvas;
     Image fade;
     Text endText;
@@ -34,6 +36,7 @@ public class EscapeEnding : MonoBehaviour
         var go = new GameObject("EscapeEnding");
         var e = go.AddComponent<EscapeEnding>();
         e.player = p;
+        e.escapeTime = Time.timeSinceLevelLoad;   // 시간은 게임 중엔 안 보이고 끝나고만 보여 줌
         e.StartCoroutine(e.Run());
     }
 
@@ -54,6 +57,7 @@ public class EscapeEnding : MonoBehaviour
             foreach (var l in player.GetComponentsInChildren<AudioListener>(true)) l.enabled = false;
         }
         HideHud();
+        HideItems();
 
         var grandma = GrandmaAI.Instance;
         var chair = FindFirstObjectByType<RockingChair>();
@@ -174,12 +178,77 @@ public class EscapeEnding : MonoBehaviour
             yield return null;
         }
         SetTextAlpha(1f);
-        yield return new WaitForSecondsRealtime(2.8f);
-        for (float t = 0f; t < 1.2f; t += Time.unscaledDeltaTime) { SetTextAlpha(1f - t / 1.2f); yield return null; }
-        SetTextAlpha(0f);
-        yield return new WaitForSecondsRealtime(0.4f);
+        yield return new WaitForSecondsRealtime(0.8f);
+
+        // 탈출 시간 (+ 최고 기록이면 NEW RECORD!)
+        bool record = EscapeRecord.Submit(escapeTime);
+        var font = endText.font;
+        var timeText = MakeText(canvas.transform, "ESCAPE TIME   " + EscapeRecord.Format(escapeTime), font, 46, new Color(0.85f, 0.78f, 0.64f, 0f), new Vector2(0, -170));
+        Text recText = record ? MakeText(canvas.transform, "NEW RECORD!", font, 40, new Color(0.95f, 0.72f, 0.3f, 0f), new Vector2(0, -235)) : null;
+        for (float t = 0f; t < 0.8f; t += Time.unscaledDeltaTime)
+        {
+            float a = Mathf.SmoothStep(0f, 1f, t / 0.8f);
+            SetAlpha(timeText, a);
+            if (recText != null) SetAlpha(recText, a);
+            yield return null;
+        }
+        SetAlpha(timeText, 1f);
+        if (recText != null) SetAlpha(recText, 1f);
+        yield return new WaitForSecondsRealtime(0.6f);
+
+        // MAIN MENU 버튼 (마우스 클릭 또는 Enter / Space)
+        var menuText = MakeText(canvas.transform, "MAIN MENU", font, 52, new Color(0.78f, 0.7f, 0.58f, 0f), new Vector2(0, -350));
+        var line = new GameObject("Line", typeof(RectTransform), typeof(Image));
+        line.transform.SetParent(menuText.transform, false);
+        var lr = line.GetComponent<RectTransform>();
+        lr.anchorMin = lr.anchorMax = new Vector2(0.5f, 0.5f);
+        lr.anchoredPosition = new Vector2(0, -32);
+        var lineImg = line.GetComponent<Image>();
+        lineImg.raycastTarget = false;
+        lineImg.color = new Color(0.95f, 0.85f, 0.7f, 0f);
+        Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
+
+        float hover = 0f, shown = 0f, time = 0f;
+        while (true)
+        {
+            float dt = Time.unscaledDeltaTime;
+            time += dt;
+            if (Cursor.lockState != CursorLockMode.None) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
+            shown = Mathf.MoveTowards(shown, 1f, dt * 1.5f);
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            float w = menuText.preferredWidth + 40f;
+            Vector2 mp = mouse != null ? mouse.position.ReadValue() : Vector2.zero;
+            Vector2 local;
+            bool over = mouse != null && RectTransformUtility.ScreenPointToLocalPointInRectangle(menuText.rectTransform, mp, null, out local)
+                        && Mathf.Abs(local.x) < w * 0.5f && Mathf.Abs(local.y) < 45f;
+            hover = Mathf.MoveTowards(hover, over ? 1f : 0f, dt * 6f);
+            float h = hover * hover * (3f - 2f * hover);
+            menuText.color = Color.Lerp(new Color(0.78f, 0.7f, 0.58f, shown), new Color(1f, 0.93f, 0.8f, shown), h);
+            lr.sizeDelta = new Vector2(w * h, 3f);
+            lineImg.color = new Color(0.95f, 0.85f, 0.7f, 0.8f * h * shown);
+            if (recText != null) recText.rectTransform.localScale = Vector3.one * (1f + 0.04f * Mathf.Sin(time * 4f));   // NEW RECORD! 살짝 두근거림
+
+            bool click = over && mouse != null && mouse.leftButton.wasPressedThisFrame;
+            bool key = kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame);
+            if (shown > 0.6f && (click || key)) break;
+            yield return null;
+        }
+
+        // 전부 어두워지며 메인 메뉴로
+        for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime)
+        {
+            float a = 1f - t;
+            SetTextAlpha(a); SetAlpha(timeText, a); SetAlpha(menuText, a);
+            if (recText != null) SetAlpha(recText, a);
+            lineImg.color = new Color(0.95f, 0.85f, 0.7f, 0f);
+            yield return null;
+        }
+        yield return new WaitForSecondsRealtime(0.3f);
         LoadMainMenu();
     }
+
+    static void SetAlpha(Text t, float a) { var c = t.color; c.a = a; t.color = c; }
 
     void SetTextAlpha(float a)
     {
@@ -218,6 +287,20 @@ public class EscapeEnding : MonoBehaviour
             yield return null;
         }
         fade.color = new Color(0f, 0f, 0f, to);
+    }
+
+    // 엔딩 장면에 아이템이 안 보이게: 바닥 / 가구 위 아이템, 설치한 곰덫, 접시 조각, 날아가던 물건, 달걀 얼룩
+    static void HideItems()
+    {
+        foreach (var p in FindObjectsByType<ItemPickup>(FindObjectsSortMode.None)) p.gameObject.SetActive(false);
+        foreach (var t in FindObjectsByType<BearTrap>(FindObjectsSortMode.None)) t.gameObject.SetActive(false);
+        foreach (var s in FindObjectsByType<PlateShard>(FindObjectsSortMode.None)) s.gameObject.SetActive(false);
+        foreach (var e in FindObjectsByType<EggProjectile>(FindObjectsSortMode.None)) e.gameObject.SetActive(false);
+        foreach (var e in FindObjectsByType<PlateProjectile>(FindObjectsSortMode.None)) e.gameObject.SetActive(false);
+        foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            if (r.name == "EggSplat") r.gameObject.SetActive(false);
+        foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+            if (l.name == "DrawerHintLight") l.gameObject.SetActive(false);   // 서랍 틈 빛도 끔
     }
 
     // 인벤토리 칸, E 안내 등 화면 UI 숨기기 (엔딩 화면과 분위기 문구만 남김)

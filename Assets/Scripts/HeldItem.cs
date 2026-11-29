@@ -17,6 +17,11 @@ public class HeldItem : MonoBehaviour
     [Header("1인칭 (카메라 기준 위치: 오른쪽, 아래, 앞)")]
     public Vector3 viewOffset = new Vector3(0.22f, -0.2f, 0.42f);
     public Vector3 viewOffsetLong = new Vector3(0.26f, -0.12f, 0.45f);   // 지팡이처럼 긴 것
+    [Tooltip("1인칭 망치 위치: 자루 끝이 화면 아래로 살짝 잘리게 더 아래")]
+    public Vector3 viewOffsetHammer = new Vector3(0.24f, -0.27f, 0.45f);
+    [Tooltip("1인칭 달걀 / 접시 위치: 손에 쥔 것처럼 아래쪽이 화면 밖으로 살짝 잘리게")]
+    public Vector3 viewOffsetSmall = new Vector3(0.23f, -0.235f, 0.44f);
+    Vector3 viewBase;   // 지금 든 물건의 1인칭 기본 위치
     [Header("3인칭 (오른손 기준 위치: 오른쪽, 위, 앞)")]
     public Vector3 handOffset = new Vector3(0.0f, -0.02f, 0.05f);
     [Header("왼손 (손전등)")]
@@ -32,6 +37,78 @@ public class HeldItem : MonoBehaviour
     [Range(0f, 1f)] public float throwVolume = 0.6f;
     float lastThrow = -10f;
     AudioSource throwSrc;
+
+    static readonly System.Collections.Generic.List<HeldItem> all = new System.Collections.Generic.List<HeldItem>();
+    void OnEnable() { all.Add(this); }
+    void OnDisable() { all.Remove(this); }
+    /// <summary>손에 든 것(망치)을 내려치는 모션 (Barricade 가 호출)</summary>
+    public static void SwingAll() { foreach (var h in all) if (h != null) h.Swing(); }
+
+    // 거울 카메라가 그릴 때: 1인칭용(카메라에 붙은) 물건은 숨기고, 손에 든 물건(3인칭용)을 보이게
+    static readonly List<Renderer> mirrorShown = new List<Renderer>();
+    static readonly List<Renderer> mirrorHidden = new List<Renderer>();
+    public static void SetMirrorView(bool mirror)
+    {
+        if (mirror)
+        {
+            mirrorShown.Clear(); mirrorHidden.Clear();
+            foreach (var h in all)
+            {
+                if (h == null) continue;
+                foreach (var v in new[] { h.viewObj, h.leftViewObj })
+                    if (v != null && v.activeInHierarchy)
+                        foreach (var r in v.GetComponentsInChildren<Renderer>())
+                            if (r.enabled) { r.enabled = false; mirrorHidden.Add(r); }
+                foreach (var hand in new[] { h.handObj, h.leftHandObj })
+                    if (hand != null && hand.activeInHierarchy)
+                        foreach (var r in hand.GetComponentsInChildren<Renderer>())
+                            if (r.shadowCastingMode == ShadowCastingMode.ShadowsOnly) { r.shadowCastingMode = ShadowCastingMode.On; mirrorShown.Add(r); }
+            }
+        }
+        else
+        {
+            foreach (var r in mirrorHidden) if (r != null) r.enabled = true;
+            foreach (var r in mirrorShown) if (r != null) r.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+            mirrorShown.Clear(); mirrorHidden.Clear();
+        }
+    }
+
+    Coroutine swing;
+    public void Swing()
+    {
+        if (swing != null) StopCoroutine(swing);
+        swing = StartCoroutine(SwingRoutine());
+        // 3인칭: 상체만 내려치는 애니메이션 (PlayerAnimator 의 UpperBody 레이어)
+        var anim = GetComponentInChildren<Animator>();
+        if (anim != null)
+        {
+            int layer = anim.GetLayerIndex("UpperBody");
+            if (layer >= 0) anim.CrossFadeInFixedTime("HammerSwing", 0.08f, layer, 0f);
+        }
+    }
+
+    // 1인칭: 화면의 망치를 뒤로 들었다가 빠르게 내려치고 돌아옴
+    System.Collections.IEnumerator SwingRoutine()
+    {
+        float Ease(float t) => t * t * (3f - 2f * t);
+        Quaternion Rot(float pitch, float roll) => Quaternion.Euler(pitch, 0f, roll);
+        float t0 = 0f;
+        while (t0 < 1f) { t0 += Time.deltaTime / 0.14f; SetView(Rot(Mathf.Lerp(0f, -55f, Ease(Mathf.Clamp01(t0))), Mathf.Lerp(0f, 10f, t0)), new Vector3(0f, 0.04f * t0, -0.03f * t0)); yield return null; }   // 들기
+        t0 = 0f;
+        while (t0 < 1f) { t0 += Time.deltaTime / 0.08f; float e = Mathf.Clamp01(t0); SetView(Rot(Mathf.Lerp(-55f, 45f, e * e), Mathf.Lerp(10f, -5f, e)), new Vector3(0f, Mathf.Lerp(0.04f, -0.06f, e), Mathf.Lerp(-0.03f, 0.08f, e))); yield return null; }   // 내려치기
+        yield return new WaitForSeconds(0.06f);
+        t0 = 0f;
+        while (t0 < 1f) { t0 += Time.deltaTime / 0.25f; float e = Ease(Mathf.Clamp01(t0)); SetView(Rot(Mathf.Lerp(45f, 0f, e), Mathf.Lerp(-5f, 0f, e)), Vector3.Lerp(new Vector3(0f, -0.06f, 0.08f), Vector3.zero, e)); yield return null; }   // 돌아오기
+        SetView(Quaternion.identity, Vector3.zero);
+        swing = null;
+    }
+
+    void SetView(Quaternion rot, Vector3 offset)
+    {
+        if (viewObj == null) return;
+        viewObj.transform.localRotation = rot;
+        viewObj.transform.localPosition = viewBase + offset;
+    }
 
     static readonly Dictionary<string, GameObject> templates = new Dictionary<string, GameObject>();
 
@@ -97,12 +174,72 @@ public class HeldItem : MonoBehaviour
 
     void Update()
     {
+        // 곰덫: 손에 들고 R → 앞으로 툭 던져서 설치
+        var kb = Keyboard.current;
+        if (kb != null && kb.rKey.wasPressedThisFrame && currentId == BearTrap.ItemId && CanUseHand()) ThrowTrap();
+
         var mouse = Mouse.current;
         if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return;
-        if (currentId != "egg" || Time.time - lastThrow < throwCooldown) return;
+        if ((currentId != "egg" && currentId != PlateProjectile.ItemId) || Time.time - lastThrow < throwCooldown) return;
         if (Inventory.IsOpen || PauseMenu.IsPaused || player == null || !player.enabled || player.IsDead || HidingSpot.IsHidden(player)) return;
         if (Cursor.lockState != CursorLockMode.Locked || cam == null) return;
-        ThrowEgg();
+        if (currentId == PlateProjectile.ItemId) ThrowPlate(); else ThrowEgg();
+    }
+
+    void ThrowPlate()
+    {
+        if (!templates.TryGetValue(PlateProjectile.ItemId, out var tpl) || tpl == null) return;
+        lastThrow = Time.time;
+        Vector3 start = viewObj != null && viewObj.activeInHierarchy ? viewObj.transform.position
+                      : handObj != null ? handObj.transform.position : cam.position + cam.forward * 0.4f;
+        Vector3 target = cam.position + cam.forward * 30f;
+        foreach (var h in Physics.RaycastAll(cam.position, cam.forward, 30f, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (h.collider.transform.IsChildOf(transform)) continue;
+            if ((h.point - cam.position).sqrMagnitude < (target - cam.position).sqrMagnitude) target = h.point;
+        }
+        Vector3 dir = (target - start).normalized;
+        if (Vector3.Dot(dir, cam.forward) < 0.3f) dir = cam.forward;
+
+        var plate = Instantiate(tpl);
+        plate.name = "ThrownPlate";
+        plate.SetActive(true);
+        plate.transform.position = start;
+        plate.transform.rotation = Quaternion.identity;   // 납작하게 (원반)
+        var p = plate.AddComponent<PlateProjectile>();
+        p.velocity = dir * 12f + Vector3.up * 1.5f;
+        p.owner = transform;
+        Inventory.Instance.Remove(PlateProjectile.ItemId);
+        PlaySwish();
+    }
+
+    bool CanUseHand()
+    {
+        if (Inventory.IsOpen || PauseMenu.IsPaused || player == null || !player.enabled || player.IsDead || HidingSpot.IsHidden(player)) return false;
+        return Cursor.lockState == CursorLockMode.Locked && cam != null;
+    }
+
+    void ThrowTrap()
+    {
+        if (Time.time - lastThrow < throwCooldown) return;
+        lastThrow = Time.time;
+        Vector3 start = viewObj != null && viewObj.activeInHierarchy ? viewObj.transform.position
+                      : handObj != null ? handObj.transform.position : cam.position + cam.forward * 0.4f;
+        if (BearTrap.Throw(start, cam.forward, transform) == null) return;
+        Inventory.Instance.Remove(BearTrap.ItemId);
+        PlaySwish();
+    }
+
+    void PlaySwish()
+    {
+        if (throwSrc == null)
+        {
+            throwSrc = gameObject.AddComponent<AudioSource>();
+            throwSrc.playOnAwake = false;
+            throwSrc.spatialBlend = 0f;
+            throwSrc.clip = Resources.Load<AudioClip>(throwSoundPath);
+        }
+        if (throwSrc.clip != null) { throwSrc.pitch = Random.Range(0.8f, 0.9f); throwSrc.PlayOneShot(throwSrc.clip, throwVolume); }
     }
 
     void ThrowEgg()
@@ -194,6 +331,7 @@ public class HeldItem : MonoBehaviour
                     leftViewObj.transform.localPosition = leftViewOffset;
                     leftViewObj.transform.localRotation = Quaternion.identity;
                     foreach (var r in leftViewObj.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.Off;
+                    SelfLight(leftViewObj);
                 }
             }
         }
@@ -222,6 +360,7 @@ public class HeldItem : MonoBehaviour
         if (id == null || !templates.TryGetValue(id, out var tpl) || tpl == null) return;
 
         bool isLong = id.StartsWith("cane");
+        if (swing != null) { StopCoroutine(swing); swing = null; }
         handObj = MakeHolder(tpl, id, isLong, "HeldItem_Hand");
         handRenderers = handObj.GetComponentsInChildren<Renderer>(true);
 
@@ -229,9 +368,14 @@ public class HeldItem : MonoBehaviour
         {
             viewObj = MakeHolder(tpl, id, isLong, "HeldItem_View");
             viewObj.transform.SetParent(cam, false);
-            viewObj.transform.localPosition = isLong ? viewOffsetLong : viewOffset;
+            viewBase = isLong ? viewOffsetLong
+                     : id == Barricade.HammerId ? viewOffsetHammer
+                     : id == "egg" || id == PlateProjectile.ItemId ? viewOffsetSmall
+                     : viewOffset;
+            viewObj.transform.localPosition = viewBase;
             viewObj.transform.localRotation = Quaternion.identity;
             foreach (var r in viewObj.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.Off;
+            SelfLight(viewObj);
         }
     }
 
@@ -250,13 +394,15 @@ public class HeldItem : MonoBehaviour
         Bounds b = LocalBounds(m, holder.transform);
         Vector3 s = b.size;
         Vector3 longAxis = s.x >= s.y && s.x >= s.z ? Vector3.right : s.y >= s.z ? Vector3.up : Vector3.forward;
-        Vector3 dir = isLong ? Quaternion.Euler(70f, 0f, 0f) * Vector3.forward    // 거의 아래로 (지팡이 끝이 바닥 쪽)
+        bool isHammer = id == Barricade.HammerId;
+        Vector3 dir = isLong ? new Vector3(0.25f, -0.7f, -0.67f).normalized       // 지팡이: 머리는 손(앞쪽), 막대는 뒤쪽 아래로 대각선
+                    : isHammer ? Quaternion.Euler(-65f, 0f, 0f) * Vector3.forward // 망치는 거의 똑바로 세워서 (아주 살짝만 앞으로 기울임)
                              : Quaternion.Euler(-20f, 0f, 0f) * Vector3.forward;  // 앞쪽 살짝 위로
         Quaternion rot = Quaternion.FromToRotation(longAxis, dir);
         m.transform.localRotation = rot;
 
         // 앞뒤 방향 맞추기: 넓은 쪽(지팡이 손잡이, 열쇠 고리)은 손 쪽, 손전등만 넓은 쪽(머리)이 앞
-        bool wideForward = id == Flashlight.ItemId;
+        bool wideForward = id == Flashlight.ItemId || isHammer;   // 망치도 머리(넓은 쪽)가 앞 / 지팡이 머리는 손 쪽
         Vector3 perp = Vector3.Cross(dir, Vector3.up); if (perp.sqrMagnitude < 0.01f) perp = Vector3.right; perp.Normalize();
         if (TryEndSpread(m, holder.transform, dir, out float fwd, out float back))
         {
@@ -265,9 +411,19 @@ public class HeldItem : MonoBehaviour
         else if (FlipWhenUnknown.Contains(id.StartsWith("cane") ? "cane" : id))
             m.transform.localRotation = Quaternion.AngleAxis(180f, perp) * m.transform.localRotation;
 
+        // 망치: 머리(가로로 긴 쪽)가 앞뒤로 오게 자루 축으로 돌림 → 치는 면이 앞을 봄
+        if (isHammer && TryHeadAxis(m, holder.transform, dir, out Vector3 headAxis))
+        {
+            Vector3 want = Vector3.ProjectOnPlane(Vector3.forward, dir).normalized;
+            float ang = Vector3.SignedAngle(headAxis, want, dir);
+            m.transform.localRotation = Quaternion.AngleAxis(ang, dir) * m.transform.localRotation;
+        }
+
         b = LocalBounds(m, holder.transform);
         Vector3 grip = b.center;
-        if (isLong) grip = b.center - dir * (Vector3.Dot(b.extents, Abs(dir)) * 0.8f);   // 위쪽 끝 근처를 잡음
+        // 지팡이: 1인칭은 머리(손잡이) 근처, 3인칭 손은 그보다 조금 아래쪽 막대를 잡음 (너무 앞을 잡아 보이지 않게)
+        if (isLong) grip = b.center - dir * (Vector3.Dot(b.extents, Abs(dir)) * (name == "HeldItem_Hand" ? 0.5f : 0.8f));
+        if (isHammer) grip = b.center - dir * (Vector3.Dot(b.extents, Abs(dir)) * 0.3f); // 자루 가운데쯤을 짧게 잡음
         m.transform.localPosition -= grip;
 
         foreach (var t in holder.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 0;
@@ -302,6 +458,59 @@ public class HeldItem : MonoBehaviour
             }
         }
         return true;
+    }
+
+    // 머리 쪽(dir 끝 30%) 정점들이 가장 길게 퍼진 방향 (망치 머리 가로축)
+    static bool TryHeadAxis(GameObject go, Transform space, Vector3 dir, out Vector3 axis)
+    {
+        axis = Vector3.zero;
+        var mfs = go.GetComponentsInChildren<MeshFilter>(true);
+        if (mfs.Length == 0) return false;
+        foreach (var mf in mfs) if (mf.sharedMesh == null || !mf.sharedMesh.isReadable) return false;
+        Bounds b = LocalBounds(go, space);
+        float half = Vector3.Dot(b.extents, Abs(dir));
+        float c = Vector3.Dot(b.center, dir);
+        var pts = new List<Vector3>();
+        foreach (var mf in mfs)
+        {
+            var v = mf.sharedMesh.vertices;
+            int step = Mathf.Max(1, v.Length / 3000);
+            for (int i = 0; i < v.Length; i += step)
+            {
+                var p = space.InverseTransformPoint(mf.transform.TransformPoint(v[i]));
+                if (Vector3.Dot(p, dir) - c > half * 0.4f) pts.Add(Vector3.ProjectOnPlane(p, dir));
+            }
+        }
+        if (pts.Count < 4) return false;
+        // 가장 먼 두 점 방향
+        Vector3 a0 = pts[0], far1 = a0, far2 = a0; float d = -1f;
+        foreach (var p in pts) { float q = (p - a0).sqrMagnitude; if (q > d) { d = q; far1 = p; } }
+        d = -1f;
+        foreach (var p in pts) { float q = (p - far1).sqrMagnitude; if (q > d) { d = q; far2 = p; } }
+        axis = (far2 - far1);
+        if (axis.sqrMagnitude < 1e-6f) return false;
+        axis.Normalize();
+        return true;
+    }
+
+    // 1인칭에서 손에 든 물건이 손전등 빛 밖이라 새까맣게 보이는 것 → 은은하게 스스로 보이게
+    static void SelfLight(GameObject go, float amount = 0.35f)
+    {
+        foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+        {
+            var mats = r.materials;   // 복사본 (원본 머티리얼은 안 바뀜)
+            foreach (var m in mats)
+            {
+                if (m == null || !m.HasProperty("_EmissionColor")) continue;
+                Texture tex = m.HasProperty("_BaseMap") ? m.GetTexture("_BaseMap") : null;
+                Color baseCol = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : Color.white;
+                m.EnableKeyword("_EMISSION");
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                if (m.HasProperty("_EmissionMap")) m.SetTexture("_EmissionMap", tex);
+                m.SetColor("_EmissionColor", baseCol * amount);
+            }
+            r.materials = mats;
+        }
     }
 
     static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
