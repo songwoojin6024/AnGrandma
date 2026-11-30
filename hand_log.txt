@@ -1,0 +1,10 @@
+player Characters/Boy
+Animator Characters/Boy human=True avatar=BoyAvatar ctrl=PlayerAnimator cull=CullUpdateTransforms active=True
+  RightHand Characters/Boy/Armature/Hips/Spine/Spine1/Spine2/RightShoulder/RightArm/RightForeArm/RightHand pos (19.10, 0.72, -17.88)  LeftHand Characters/Boy/Armature/Hips/Spine/Spine1/Spine2/LeftShoulder/LeftArm/LeftForeArm/LeftHand pos (18.40, 0.72, -17.88)
+SMR Characters/Boy/Boy root=Characters/Boy/Armature/Hips bones=65 enabled=True
+   Characters/Boy/Armature/Hips/Spine/Spine1/Spine2/LeftShoulder/LeftArm/LeftForeArm/LeftHand (18.40, 0.72, -17.88)
+   Characters/Boy/Armature/Hips/Spine/Spine1/Spine2/LeftShoulder/LeftArm/LeftForeArm/LeftHand/LeftHandThumb1 (18.37, 0.71, -17.87)
+   Characters/Boy/Armature/Hips/Spine/Spine1/Spine2/LeftShoulder/LeftArm/LeftForeArm/LeftHand/LeftHandThumb1/LeftHandThumb2 (18.35, 0.70, -17.86)
+   Characters/Boy/Armature/Hips/Spine/Spine1/Spine2/LeftShoulder/LeftArm/LeftForeArm/LeftHand/LeftHandThumb1/LeftHandThumb2/LeftHandThumb3 (18.33, 0.69, -17.85)
+   Characters/Boy/Armature/Hips/Spine/Spine1/Spine2/LeftShoulder/LeftArm/LeftForeArm/LeftHand/LeftHandThumb1/LeftHandThumb2/LeftHandThumb3/LeftHandThumb4 (18.32, 0.68, -17.84)
+   Characters/Boy/Armature/Hips/Spine/Spine1/Spine2/LeftShoulder/LeftArm/LeftForeArm/LeftHand/LeftHandIndex1 (18.32, 0.72, -17.87)

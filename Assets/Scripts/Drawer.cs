@@ -10,6 +10,8 @@ public class Drawer : MonoBehaviour
     [Tooltip("얼마나 빠지는지 (서랍 깊이 대비 비율)")]
     public float openAmount = 0.65f;
     public float speed = 6f;
+    [Tooltip("튀어나온 서랍도 최소한 이만큼은 열림 (서랍 깊이 대비 비율)")]
+    public float minOpenAmount = 0.25f;
 
     public bool IsOpen { get; private set; }
     Vector3 closedPos, openPos;
@@ -44,7 +46,15 @@ public class Drawer : MonoBehaviour
         float depth = Mathf.Abs(Vector3.Dot(mine.size, new Vector3(Mathf.Abs(dir.x), 0, Mathf.Abs(dir.z))));
         Front = dir;
         closedPos = transform.position;
-        openPos = closedPos + dir * depth * openAmount;
+        // 원래부터 몸통 밖으로 튀어나와 있는 서랍은 조금만 열림 (안쪽에 서랍 길이의 35% 이상은 남게)
+        float dist = depth * openAmount;
+        if (BodyFront(furniture, dir, out float bodyFront))
+        {
+            float drawerBack = Vector3.Dot(mine.center, dir) - depth * 0.5f;
+            float inside = bodyFront - drawerBack;   // 지금 몸통 안에 들어가 있는 길이
+            dist = Mathf.Clamp(inside - depth * 0.35f, depth * minOpenAmount, dist);
+        }
+        openPos = closedPos + dir * dist;
     }
 
     public void Toggle()
@@ -85,6 +95,20 @@ public class Drawer : MonoBehaviour
             if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
         }
         return b;
+    }
+
+    // 가구 몸통(서랍 제외)의 앞면 위치 (dir 방향)
+    static bool BodyFront(Transform furniture, Vector3 dir, out float front)
+    {
+        front = float.MinValue; bool any = false;
+        foreach (var r in furniture.GetComponentsInChildren<Renderer>())
+        {
+            if (r.GetComponentInParent<Drawer>() != null || r.GetComponentInParent<ItemPickup>() != null) continue;
+            var b = r.bounds;
+            front = Mathf.Max(front, Vector3.Dot(b.center, dir) + Mathf.Abs(Vector3.Dot(b.extents, new Vector3(Mathf.Abs(dir.x), 0, Mathf.Abs(dir.z)))));
+            any = true;
+        }
+        return any;
     }
 
     static Bounds BoundsOf(Transform t)

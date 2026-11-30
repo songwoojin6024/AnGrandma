@@ -44,7 +44,7 @@ public class HeldItem : MonoBehaviour
     /// <summary>손에 든 것(망치)을 내려치는 모션 (Barricade 가 호출)</summary>
     public static void SwingAll() { foreach (var h in all) if (h != null) h.Swing(); }
 
-    // 거울 카메라가 그릴 때: 1인칭용(카메라에 붙은) 물건은 숨기고, 손에 든 물건(3인칭용)을 보이게
+    // 거울 카메라가 그릴 때: 들고 있는 물건(1인칭용 / 손에 든 것)은 전부 숨김
     static readonly List<Renderer> mirrorShown = new List<Renderer>();
     static readonly List<Renderer> mirrorHidden = new List<Renderer>();
     public static void SetMirrorView(bool mirror)
@@ -55,14 +55,10 @@ public class HeldItem : MonoBehaviour
             foreach (var h in all)
             {
                 if (h == null) continue;
-                foreach (var v in new[] { h.viewObj, h.leftViewObj })
+                foreach (var v in new[] { h.viewObj, h.leftViewObj, h.handObj, h.leftHandObj })   // 거울엔 들고 있는 물건 안 비침
                     if (v != null && v.activeInHierarchy)
                         foreach (var r in v.GetComponentsInChildren<Renderer>())
                             if (r.enabled) { r.enabled = false; mirrorHidden.Add(r); }
-                foreach (var hand in new[] { h.handObj, h.leftHandObj })
-                    if (hand != null && hand.activeInHierarchy)
-                        foreach (var r in hand.GetComponentsInChildren<Renderer>())
-                            if (r.shadowCastingMode == ShadowCastingMode.ShadowsOnly) { r.shadowCastingMode = ShadowCastingMode.On; mirrorShown.Add(r); }
             }
         }
         else
