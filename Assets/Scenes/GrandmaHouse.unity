@@ -1392,6 +1392,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &20718969
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -6119,6 +6120,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!64 &119901053
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -6177,6 +6179,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!64 &119901056
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -7802,6 +7805,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &149657411
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -12211,6 +12215,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &206616335
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -15876,6 +15881,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &261764419
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -17160,6 +17166,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &278754620
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -19270,6 +19277,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!64 &326156293
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -23122,6 +23130,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1 &390991641
 GameObject:
   m_ObjectHideFlags: 0
@@ -24081,6 +24090,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!114 &402454651
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -24095,6 +24105,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &403796903
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -29299,6 +29310,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1 &475779646
 GameObject:
   m_ObjectHideFlags: 0
@@ -31629,6 +31641,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &527288023
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -33804,7 +33817,7 @@ MonoBehaviour:
   chaseSpeed: 3.4
   attackRange: 1.3
   searchTime: 8
-  testIdle: 1
+  testIdle: 0
   runNoise: 12
   walkNoise: 8
   slowNoise: 1.5
@@ -34217,6 +34230,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!114 &568241735
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -36492,6 +36506,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!64 &617480253
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -40452,6 +40467,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1 &671681753
 GameObject:
   m_ObjectHideFlags: 0
@@ -40994,6 +41010,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1 &679241836 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 8828507056759217668, guid: a43691cd8195eef4993a91bb20b4b5d6, type: 3}
@@ -41013,6 +41030,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!64 &681167736
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -48225,6 +48243,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1 &815046833 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: -7381850455329085187, guid: 4d34483c9a38ee54da0635e18da77582, type: 3}
@@ -50458,6 +50477,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!64 &848303153
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -55934,6 +55954,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!64 &935612270
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -60855,6 +60876,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &1024425494
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -64124,6 +64146,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1 &1074372023
 GameObject:
   m_ObjectHideFlags: 0
@@ -66679,6 +66702,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!64 &1125278767
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -67521,6 +67545,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!64 &1145160774
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -68525,6 +68550,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &1168492777
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -77767,6 +77793,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &1284880412
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -79047,6 +79074,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!64 &1301939241
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -79105,6 +79133,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!64 &1301939244
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -80274,6 +80303,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1 &1321491745 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 8828507056759217668, guid: a43691cd8195eef4993a91bb20b4b5d6, type: 3}
@@ -80293,6 +80323,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &1322517220
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -81302,6 +81333,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!64 &1351330519
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -83298,6 +83330,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &1379205019
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -84301,6 +84334,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &1387916607
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -99460,6 +99494,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!64 &1621486299
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -103398,6 +103433,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1 &1681657356
 GameObject:
   m_ObjectHideFlags: 0
@@ -104149,6 +104185,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1 &1694386758 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 6523781923650244153, guid: d1de0b4546ab42d42b205c27cb1a2fff, type: 3}
@@ -104168,6 +104205,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!64 &1694886924
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -106486,6 +106524,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1 &1736269671
 GameObject:
   m_ObjectHideFlags: 0
@@ -108766,6 +108805,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1 &1770041722
 GameObject:
   m_ObjectHideFlags: 0
@@ -115274,6 +115314,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1 &1892170746
 GameObject:
   m_ObjectHideFlags: 0
@@ -116017,6 +116058,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &1910716031
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -117379,6 +117421,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &1958844044
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -118893,6 +118936,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &1980608143
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -119341,6 +119385,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1 &1986980762
 GameObject:
   m_ObjectHideFlags: 0
@@ -119577,6 +119622,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &1990878035
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -121338,6 +121384,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1 &2015128081
 GameObject:
   m_ObjectHideFlags: 0
@@ -122991,6 +123038,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &2034548029
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -125992,6 +126040,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &2091220155
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -127741,6 +127790,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!1001 &2125488171
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -129321,6 +129371,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Drawer
   openAmount: 0.65
   speed: 6
+  minOpenAmount: 0.25
 --- !u!64 &2141384727
 MeshCollider:
   m_ObjectHideFlags: 0

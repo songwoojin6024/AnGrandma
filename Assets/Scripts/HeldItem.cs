@@ -121,6 +121,9 @@ public class HeldItem : MonoBehaviour
     public Transform LeftView => leftViewObj != null && leftViewObj.activeInHierarchy ? leftViewObj.transform : null;
 
     /// <summary>주운 아이템의 겉모습을 복사해 둠 (아이템 종류마다 한 번)</summary>
+    /// <summary>주울 때 복사해 둔 모양 (가방에서 내려놓을 때 씀)</summary>
+    public static GameObject GetTemplate(string id) => id != null && templates.TryGetValue(id, out var t) ? t : null;
+
     public static void RegisterTemplate(string id, GameObject src)
     {
         if (string.IsNullOrEmpty(id) || src == null) return;

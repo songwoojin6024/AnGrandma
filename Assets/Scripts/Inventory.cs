@@ -7,6 +7,7 @@ using UnityEngine.UI;
 /// <summary>
 /// 인벤토리 (낡은 가방). Tab 으로 열고 닫음. 게임은 멈추지 않음 (할머니는 계속 움직임!)
 /// 가방이 열려 있으면 마우스 커서가 나오고, 칸을 클릭 → 다른 칸 클릭 하면 두 칸의 아이템 위치가 바뀜.
+/// 칸을 클릭한 뒤 가방 밖을 클릭하면 그 아이템을 발 앞 바닥에 내려놓음 (다시 E 로 주울 수 있음).
 /// 아이템 줍기 / 쓰기는 ItemPickup, Door(잠긴 문), EscapeZone 이 호출.
 /// 화면 아래 짧은 안내 문구(Toast)도 여기서 띄움.
 /// 이미지: Assets/Resources/UI/InventoryBag, InventorySlot, Icon_Key, Icon_Cane
@@ -42,6 +43,8 @@ public class Inventory : MonoBehaviour
     readonly List<RawImage> barIcons = new List<RawImage>();
     readonly List<Text> barCounts = new List<Text>();
     readonly List<RawImage> barFrames = new List<RawImage>();
+    readonly List<Image> barTimers = new List<Image>();   // 칸 위에 시계방향으로 차오르는 타이머 (진짜 지팡이)
+    string timerId; float timerFill = -1f; Color timerColor;
     Text bagDesc;
     GameObject crosshair;
     FirstPersonController player;
@@ -64,6 +67,7 @@ public class Inventory : MonoBehaviour
         Build();
         Refresh();
         bagRoot.SetActive(false);
+        if (GetComponent<CaneTracker>() == null) gameObject.AddComponent<CaneTracker>();   // 진짜 지팡이 타이머
     }
 
     void OnDestroy() { if (Instance == this) { Instance = null; IsOpen = false; } }
@@ -110,12 +114,24 @@ public class Inventory : MonoBehaviour
     void HandleMouse()
     {
         var mouse = Mouse.current;
-        if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return;
+        if (mouse == null) return;
         Vector2 pos = mouse.position.ReadValue();
+        UpdateCarry(pos);
+        bool left = mouse.leftButton.wasPressedThisFrame, right = mouse.rightButton.wasPressedThisFrame;
+        if (!left && !right) return;
         int hit = -1;
         for (int i = 0; i < slotFrames.Count; i++)
             if (RectTransformUtility.RectangleContainsScreenPoint(slotFrames[i].rectTransform, pos, null)) { hit = i; break; }
-        if (hit < 0) { picked = -1; Refresh(); return; }
+        if (hit < 0)
+        {
+            // 집어 든 상태에서 가방 밖을 클릭 → 그 칸 아이템(쌓인 것 전부)을 발 앞 바닥에 내려놓음 (마크처럼)
+            // 좌클릭 = 묶음 전부, 우클릭 = 1개만
+            bool insideBag = RectTransformUtility.RectangleContainsScreenPoint(bagRoot.GetComponent<RectTransform>(), pos, null);
+            if (picked >= 0 && !insideBag) { DropSlot(picked, right ? 1 : int.MaxValue); return; }
+            if (left) { picked = -1; Refresh(); }
+            return;
+        }
+        if (!left) return;   // 칸 위에서 우클릭은 아무것도 안 함
 
         if (picked < 0)
         {
@@ -131,6 +147,92 @@ public class Inventory : MonoBehaviour
             picked = -1;
         }
         Refresh();
+    }
+
+    // ------------------------------------------------------------------ 내려놓기
+    void DropSlot(int i, int amount)
+    {
+        var it = items[i];
+        if (it == null || player == null) { picked = -1; Refresh(); return; }
+        int n = Mathf.Clamp(amount, 1, it.count);
+        var one = new Item { id = it.id, displayName = it.displayName, icon = it.icon, description = it.description, count = n };
+        if (!SpawnDropped(one)) { Toast("Can't drop that here."); Refresh(); return; }
+        it.count -= n;
+        if (it.count <= 0) { items[i] = null; picked = -1; }   // 다 던졌으면 손이 빔, 남았으면 계속 들고 있음 (우클릭 연타)
+        Refresh();
+    }
+
+    // 마크처럼 앞으로 살짝 포물선을 그리며 던져짐 → 바닥에 멈추면 고정
+    bool SpawnDropped(Item it)
+    {
+        var tpl = HeldItem.GetTemplate(it.id);
+        if (tpl == null) return false;
+        Transform pt = player.transform;
+        Vector3 fwd = Vector3.ProjectOnPlane(pt.forward, Vector3.up).normalized;
+        Vector3 origin = pt.position + Vector3.up * 1.1f;
+        Vector3 start = origin + fwd * 0.45f;
+        if (RayIgnoringPlayer(origin, fwd, 0.65f, out RaycastHit wall)) start = wall.point - fwd * 0.2f;   // 벽에 붙어 있으면 벽 앞에서
+
+        var go = Instantiate(tpl);
+        go.name = "Dropped_" + it.id;
+        go.SetActive(true);
+        go.transform.rotation = Quaternion.identity;
+        go.transform.position = start;
+        Bounds b = RenderBounds(go);
+        go.transform.position += start - b.center;
+        b = RenderBounds(go);
+        var col = go.AddComponent<BoxCollider>();
+        Vector3 sc = go.transform.lossyScale;
+        col.center = go.transform.InverseTransformPoint(b.center);
+        col.size = new Vector3(b.size.x / Mathf.Max(1e-4f, Mathf.Abs(sc.x)), b.size.y / Mathf.Max(1e-4f, Mathf.Abs(sc.y)), b.size.z / Mathf.Max(1e-4f, Mathf.Abs(sc.z))) + Vector3.one * 0.02f;
+        go.transform.RotateAround(b.center, Vector3.up, Random.Range(0f, 360f));
+        foreach (var pc in player.GetComponentsInChildren<Collider>()) Physics.IgnoreCollision(col, pc);
+
+        var rb = go.AddComponent<Rigidbody>();
+        rb.mass = 0.3f;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        rb.linearVelocity = fwd * 2.6f + Vector3.up * 1.6f;
+        rb.angularVelocity = Random.insideUnitSphere * 2f;
+        go.AddComponent<DroppedItem>();
+
+        var pick = go.AddComponent<ItemPickup>();
+        pick.itemId = it.id; pick.displayName = it.displayName; pick.icon = it.icon; pick.description = it.description;
+        pick.count = it.count;
+        pick.alertsGrandma = false;   // 이미 한 번 주운 아이템 (지팡이 다시 주워도 또 화내지 않음)
+        return true;
+    }
+
+    // 집어 든 아이템 아이콘이 마우스를 따라다님
+    RawImage carryIcon; Text carryCount;
+    void UpdateCarry(Vector2 mousePos)
+    {
+        bool show = picked >= 0 && items[picked] != null;
+        if (carryIcon == null) return;
+        carryIcon.gameObject.SetActive(show);
+        if (!show) return;
+        carryIcon.rectTransform.position = mousePos;
+        carryIcon.texture = slotIcons[picked].texture;
+        carryCount.text = items[picked].count > 1 ? "x" + items[picked].count : "";
+    }
+
+    bool RayIgnoringPlayer(Vector3 from, Vector3 dir, float dist, out RaycastHit best)
+    {
+        best = default; float bd = float.MaxValue; bool got = false;
+        foreach (var h in Physics.RaycastAll(from, dir, dist, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (h.collider.transform.IsChildOf(player.transform)) continue;
+            if (h.collider.GetComponentInParent<ItemPickup>() != null) continue;
+            if (h.distance < bd) { bd = h.distance; best = h; got = true; }
+        }
+        return got;
+    }
+
+    static Bounds RenderBounds(GameObject go)
+    {
+        var rs = go.GetComponentsInChildren<Renderer>();
+        if (rs.Length == 0) return new Bounds(go.transform.position, Vector3.one * 0.1f);
+        Bounds b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds); return b;
     }
 
     // ------------------------------------------------------------------ 아이템
@@ -168,22 +270,55 @@ public class Inventory : MonoBehaviour
         for (int i = 0; i < SlotCount; i++)
         {
             bool has = items[i] != null;
-            slotIcons[i].enabled = has;
+            slotIcons[i].enabled = has && i != picked;   // 집어 든 건 마우스에 붙어 있으니 칸에선 숨김
             slotNames[i].text = has ? items[i].displayName : "";
             slotCounts[i].text = has && items[i].count > 1 ? "x" + items[i].count : "";
+            barCounts[i].text = slotCounts[i].text;
+            if (i == picked) slotCounts[i].text = "";
             if (has) slotIcons[i].texture = Resources.Load<Texture2D>("UI/" + items[i].icon);
 
             barIcons[i].enabled = has;
             if (has) barIcons[i].texture = slotIcons[i].texture;
-            barCounts[i].text = slotCounts[i].text;
             barFrames[i].color = i == Selected ? new Color(1f, 0.85f, 0.45f, 1f) : new Color(1f, 1f, 1f, 0.75f);
             barFrames[i].rectTransform.localScale = Vector3.one * (i == Selected ? 1.12f : 1f);
             // 가방 칸: 집어 든 칸은 주황, 손에 든 칸은 금색
             slotFrames[i].color = i == picked ? new Color(1f, 0.6f, 0.25f, 1f) : i == Selected ? new Color(1f, 0.88f, 0.55f, 1f) : Color.white;
             slotFrames[i].rectTransform.localScale = Vector3.one * (i == picked ? 1.08f : 1f);
         }
+        if (carryIcon != null && (picked < 0 || items[picked] == null)) carryIcon.gameObject.SetActive(false);
         var sel = SelectedItem;
         if (bagDesc != null) bagDesc.text = sel != null ? sel.displayName + (sel.description != "" ? "  -  " + sel.description : "") : "";
+    }
+
+    // ------------------------------------------------------------------ 칸 타이머 (CaneTracker 가 매 프레임 설정)
+    /// <summary>id 아이템이 든 단축 칸 위에 시계방향 타이머 (fill 0~1). fill &lt; 0 이면 숨김</summary>
+    public void SetSlotTimer(string id, float fill, Color color)
+    {
+        timerId = id; timerFill = fill; timerColor = color;
+        for (int i = 0; i < barTimers.Count; i++)
+        {
+            bool on = timerFill >= 0f && items[i] != null && items[i].id == timerId;
+            barTimers[i].enabled = on;
+            if (on) { barTimers[i].fillAmount = Mathf.Clamp01(timerFill); barTimers[i].color = timerColor; }
+        }
+    }
+
+    static Sprite timerSprite;
+    static Sprite TimerSprite()
+    {
+        if (timerSprite != null) return timerSprite;
+        // 동그란 판 (가장자리 부드럽게)
+        const int n = 64;
+        var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(n / 2f, n / 2f)) / (n / 2f);
+                tex.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01((1f - d) * 12f)));
+            }
+        tex.Apply();
+        timerSprite = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+        return timerSprite;
     }
 
     // ------------------------------------------------------------------ 안내 문구
@@ -236,7 +371,7 @@ public class Inventory : MonoBehaviour
         var hint = MakeText(bagRoot.transform, "[Tab] close", 22, new Color(0.7f, 0.6f, 0.45f, 0.8f), TextAnchor.MiddleRight);
         var hr = hint.rectTransform; hr.anchorMin = hr.anchorMax = new Vector2(1f, 0f);
         hr.anchoredPosition = new Vector2(-190, 60); hr.sizeDelta = new Vector2(300, 40);
-        var swapHint = MakeText(bagRoot.transform, "Click a slot, then another slot to move it", 20, new Color(0.7f, 0.6f, 0.45f, 0.8f), TextAnchor.MiddleCenter);
+        var swapHint = MakeText(bagRoot.transform, "Click a slot, then another slot to move it  /  outside the bag: Left = drop all, Right = drop one", 20, new Color(0.7f, 0.6f, 0.45f, 0.8f), TextAnchor.MiddleCenter);
         var shr = swapHint.rectTransform; shr.anchorMin = shr.anchorMax = new Vector2(0.5f, 1f);
         shr.anchoredPosition = new Vector2(0, -122); shr.sizeDelta = new Vector2(700, 30);
 
@@ -272,6 +407,15 @@ public class Inventory : MonoBehaviour
         var dr = bagDesc.rectTransform; dr.anchorMin = dr.anchorMax = new Vector2(0.5f, 0f);
         dr.anchoredPosition = new Vector2(-80, 60); dr.sizeDelta = new Vector2(700, 40);
 
+        // 마우스를 따라다니는 집어 든 아이템 (가방 위에 그려짐)
+        var carry = new GameObject("CarryIcon", typeof(RectTransform), typeof(RawImage));
+        carry.transform.SetParent(bagRoot.transform, false);
+        carryIcon = carry.GetComponent<RawImage>(); carryIcon.raycastTarget = false;
+        carryIcon.rectTransform.sizeDelta = new Vector2(110, 110);
+        carryCount = MakeText(carry.transform, "", 28, new Color(1f, 0.92f, 0.7f), TextAnchor.LowerRight);
+        var ccr = carryCount.rectTransform; ccr.anchorMin = Vector2.zero; ccr.anchorMax = Vector2.one; ccr.offsetMin = new Vector2(0, -6); ccr.offsetMax = new Vector2(10, 0);
+        carry.SetActive(false);
+
         // ---- 항상 보이는 단축 칸 (화면 왼쪽 아래, 숫자 1~6) — 오른쪽 아래는 스태미나 바
         var bar = new GameObject("Hotbar", typeof(RectTransform));
         bar.transform.SetParent(canvasGo.transform, false);
@@ -290,6 +434,15 @@ public class Inventory : MonoBehaviour
             ic.transform.SetParent(f.transform, false);
             var icr = ic.GetComponent<RectTransform>(); icr.sizeDelta = new Vector2(64, 64);
             var ici = ic.GetComponent<RawImage>(); ici.raycastTarget = false; barIcons.Add(ici);
+            var tm = new GameObject("Timer", typeof(RectTransform), typeof(Image));
+            tm.transform.SetParent(f.transform, false);
+            var tmr = tm.GetComponent<RectTransform>(); tmr.sizeDelta = new Vector2(78, 78);
+            var tmi = tm.GetComponent<Image>();
+            tmi.sprite = TimerSprite();
+            tmi.type = Image.Type.Filled; tmi.fillMethod = Image.FillMethod.Radial360;
+            tmi.fillOrigin = (int)Image.Origin360.Top; tmi.fillClockwise = true;
+            tmi.raycastTarget = false; tmi.enabled = false;
+            barTimers.Add(tmi);
             var num = MakeText(f.transform, (i + 1).ToString(), 18, new Color(0.85f, 0.75f, 0.55f), TextAnchor.UpperLeft);
             var nr2 = num.rectTransform; nr2.anchorMin = Vector2.zero; nr2.anchorMax = Vector2.one; nr2.offsetMin = new Vector2(8, 4); nr2.offsetMax = new Vector2(-4, -6);
             var bc = MakeText(f.transform, "", 20, new Color(1f, 0.92f, 0.7f), TextAnchor.LowerRight);
@@ -343,5 +496,25 @@ public class Inventory : MonoBehaviour
         t.horizontalOverflow = HorizontalWrapMode.Overflow; t.raycastTarget = false;
         go.GetComponent<Outline>().effectColor = new Color(0, 0, 0, 0.85f);
         return t;
+    }
+}
+
+/// <summary>가방에서 던진 아이템: 바닥에 멈추면 물리를 끄고 그 자리에 고정 (밀려다니지 않게)</summary>
+public class DroppedItem : MonoBehaviour
+{
+    Rigidbody rb;
+    float still, life;
+    void Awake() { rb = GetComponent<Rigidbody>(); }
+    void FixedUpdate()
+    {
+        if (rb == null || rb.isKinematic) { enabled = false; return; }
+        life += Time.fixedDeltaTime;
+        still = rb.linearVelocity.sqrMagnitude < 0.01f && rb.angularVelocity.sqrMagnitude < 0.05f ? still + Time.fixedDeltaTime : 0f;
+        if (still > 0.3f || life > 6f)
+        {
+            rb.isKinematic = true; enabled = false;
+            var pick = GetComponent<ItemPickup>();
+            if (pick != null && pick.itemId == CaneTracker.CaneId) CaneTracker.OnCaneDropped(transform.position);   // 진짜 지팡이 놓은 곳으로 할머니가 걸어옴
+        }
     }
 }

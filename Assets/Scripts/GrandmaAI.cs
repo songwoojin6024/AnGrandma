@@ -133,6 +133,8 @@ public class GrandmaAI : MonoBehaviour
     Vector3 lastKnown;
     float rushEnd;
     bool rushing;   // 놓친 직후(또는 소리 듣고) 마지막 위치까지 추격 속도로 달려가는 중
+    bool areaSearch;     // 진짜 지팡이 범위 / 놓은 자리 찾기: 뛰지 않고 걸어가서, 넓은 범위를 뒤짐
+    float areaRadius = 4f;
     readonly Queue<Vector3> patrolQueue = new Queue<Vector3>();
     Light eyeLight;
     static readonly int SpeedHash = Animator.StringToHash("Speed");
@@ -308,6 +310,7 @@ public class GrandmaAI : MonoBehaviour
         if (!IsAngry || Current == State.Sleeping) { Alert(pos); return; }
         if (Current == State.CheckingSpot) EndCheck();
         lastKnown = pos;
+        areaSearch = false;
         Current = State.Searching;
         timer = searchTime;
         rushing = true;
@@ -319,6 +322,30 @@ public class GrandmaAI : MonoBehaviour
     }
 
     /// <summary>오르골이 켜졌을 때 (MusicBox 가 호출). 쫓는 중 / 공격 중 / 멈춰 있을 땐 무시</summary>
+    /// <summary>
+    /// 진짜 지팡이 (CaneTracker 가 호출): center 를 중심으로 radius 안을 찾으러 옴.
+    /// 뛰지 않고 걸어옴 (searchSpeed). 화난 뒤에만 / 쫓는 중·공격 중·멈춰 있을 땐 무시.
+    /// </summary>
+    public void SearchArea(Vector3 center, float radius)
+    {
+        if (testIdle) return;
+        if (GameOver || IsStunned || !IsAngry) return;
+        if (Current == State.Chasing || Current == State.Attacking || Current == State.Waking || Current == State.Sleeping) return;
+        if (Current == State.CheckingSpot) EndCheck();
+        if (NavMesh.SamplePosition(center, out NavMeshHit hit, 3f, NavMesh.AllAreas)) center = hit.position;
+        lastKnown = center;
+        areaSearch = true;
+        areaRadius = Mathf.Max(1f, radius);
+        Current = State.Searching;
+        timer = searchTime + radius;   // 범위가 넓을수록 조금 더 오래 뒤짐
+        rushing = true;
+        rushEnd = Time.time + 15f;
+        agent.isStopped = false;
+        agent.speed = searchSpeed;
+        ResetSweep();
+        agent.SetDestination(RandomPointNear(center, areaRadius * 0.5f));
+    }
+
     // ------------------------------------------------------------------ 접시 깨지는 소리
     [Header("접시 깨지는 소리")]
     [Tooltip("깨진 곳으로 가는 동안 시야 거리 배율 (작을수록 덜 보임)")]
@@ -487,6 +514,7 @@ public class GrandmaAI : MonoBehaviour
         agent.isStopped = false;
         if (anim.HasState(0, Animator.StringToHash("HeadHit"))) anim.CrossFadeInFixedTime("Locomotion", 0.25f);
         if (!IsAngry) { Alert(lastKnown); return true; }
+        areaSearch = false;
         Current = State.Searching;
         timer = searchTime;
         rushing = true;
@@ -673,6 +701,7 @@ public class GrandmaAI : MonoBehaviour
 
     void UpdateChasing()
     {
+        areaSearch = false;
         agent.speed = chaseSpeed;
         if (DetectPlayer(1f, true, out Vector3 pos, chasing: true))
         {
@@ -699,7 +728,7 @@ public class GrandmaAI : MonoBehaviour
         if (rushing)
         {
             // 소리 난 곳(마지막 위치)에 도착할 때까지 추격 속도로 달림. 도착하면 그때부터 주변 찾기 시작
-            agent.speed = chaseSpeed;
+            agent.speed = areaSearch ? searchSpeed : chaseSpeed;   // 지팡이 범위는 걸어서 (숨을 시간)
             if ((agent.pathPending || agent.remainingDistance > 0.5f) && Time.time < rushEnd) return;
             rushing = false;
             agent.speed = searchSpeed;
@@ -716,7 +745,7 @@ public class GrandmaAI : MonoBehaviour
             }
             // 처음 searchTime 초: 마지막으로 본 곳 주변 4m. 그 뒤: 화난 채로 집 전체를 돌아다님 (다시 보면 추격)
             // 그 뒤: 아직 안 가 본 칸부터 골고루. 다 돌았으면 랜덤
-            agent.SetDestination(timer > 0 ? RandomPointNear(lastKnown, 4f) : NextSweepPoint());
+            agent.SetDestination(timer > 0 ? RandomPointNear(lastKnown, areaSearch ? areaRadius : 4f) : NextSweepPoint());
         }
     }
 
