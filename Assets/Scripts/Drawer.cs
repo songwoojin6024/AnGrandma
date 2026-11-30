@@ -62,6 +62,7 @@ public class Drawer : MonoBehaviour
         IsOpen = !IsOpen;
         if (moving != null) StopCoroutine(moving);
         moving = StartCoroutine(Move(IsOpen ? openPos : closedPos));
+        WorldSync.DrawerChanged(this);   // 멀티: 상대 화면에서도 열고 닫힘
     }
 
     IEnumerator Move(Vector3 target)

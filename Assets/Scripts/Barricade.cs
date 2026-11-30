@@ -94,11 +94,13 @@ public class Barricade : MonoBehaviour
         HeldItem.SwingAll();                       // 망치 내려치는 모션 (1인칭 / 3인칭)
         yield return new WaitForSeconds(impactDelay);
 
+        if (IsBroken) { busy = false; yield break; }   // 그사이 친구가 마지막 판자를 부숨
         Play(hitSoundPath, hitVolume);
         if (GrandmaAI.Instance != null) GrandmaAI.Instance.HearNoise(transform.position, noiseRadius);
 
         var plank = planks[broken++];
         StartCoroutine(Drop(plank));
+        WorldSync.BarricadeHit(this, broken);   // 멀티: 친구 화면에서도 판자가 떨어짐
         yield return new WaitForSeconds(0.12f);
         Play(breakSoundPath, breakVolume);
 
@@ -111,6 +113,26 @@ public class Barricade : MonoBehaviour
         }
         yield return new WaitForSeconds(0.35f);
         busy = false;
+    }
+
+    /// <summary>멀티: 친구가 판자를 부숨 → 내 화면에서도 같은 개수만큼 떨어짐 (소리 포함, 할머니 소리는 방장 쪽이 처리)</summary>
+    public void RemoteHit(int count)
+    {
+        if (planks == null || count <= broken) return;
+        StartCoroutine(RemoteRoutine(Mathf.Min(count, planks.Length)));
+    }
+
+    IEnumerator RemoteRoutine(int count)
+    {
+        Play(hitSoundPath, hitVolume);
+        while (broken < count) StartCoroutine(Drop(planks[broken++]));
+        yield return new WaitForSeconds(0.12f);
+        Play(breakSoundPath, breakVolume);
+        if (IsBroken)
+        {
+            if (blocker != null) blocker.enabled = false;
+            if (obstacle != null) obstacle.enabled = false;
+        }
     }
 
     // 판자가 못에서 빠져서 바닥으로 떨어짐

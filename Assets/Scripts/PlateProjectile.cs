@@ -11,6 +11,8 @@ public class PlateProjectile : MonoBehaviour
     public Vector3 velocity;
     public float gravity = 5f;
     public Transform owner;
+    /// <summary>멀티: 상대가 던진 걸 보여 주기만 함 (할머니가 듣는 판정은 던진 쪽이 함)</summary>
+    public bool cosmetic;
     public string breakSoundPath = "Audio/freesound_community-plate-break-1-36468";
     [Range(0f, 1f)] public float breakVolume = 0.12f;
     [Tooltip("할머니가 이 거리 안에 있으면 깨지는 소리를 듣고 옴 (m)")]
@@ -102,7 +104,7 @@ public class PlateProjectile : MonoBehaviour
             FloorLayer.Apply(s);
         }
 
-        if (GrandmaAI.Instance != null) GrandmaAI.Instance.HearPlate(at, noiseRadius);
+        if (!cosmetic && GrandmaAI.Instance != null) GrandmaAI.Instance.HearPlate(at, noiseRadius);
         Destroy(gameObject);
     }
 

@@ -60,6 +60,7 @@ public class Door : MonoBehaviour
         }
         inv.Remove(keyId);
         locked = false;
+        WorldSync.DoorUnlocked(this);   // 멀티: 상대 화면에서도 잠금 풀림
         Inventory.Toast("Unlocked!");
         return true;
     }
@@ -212,6 +213,7 @@ public class Door : MonoBehaviour
         if (IsOpen) PlaySound(openClip, openVolume);
         else if (audioSrc != null && audioSrc.clip == openClip) audioSrc.Stop();   // 끼익 도중에 닫으면 끊기
         moving = StartCoroutine(RotateTo(IsOpen ? openRot : closedRot));
+        WorldSync.DoorChanged(this, viewerPos);   // 멀티: 상대 화면에서도 열고 닫힘
     }
 
     public void Toggle()

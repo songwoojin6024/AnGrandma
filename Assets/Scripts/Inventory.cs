@@ -165,16 +165,58 @@ public class Inventory : MonoBehaviour
     // 마크처럼 앞으로 살짝 포물선을 그리며 던져짐 → 바닥에 멈추면 고정
     bool SpawnDropped(Item it)
     {
-        var tpl = HeldItem.GetTemplate(it.id);
-        if (tpl == null) return false;
+        if (HeldItem.GetTemplate(it.id) == null) return false;
         Transform pt = player.transform;
         Vector3 fwd = Vector3.ProjectOnPlane(pt.forward, Vector3.up).normalized;
         Vector3 origin = pt.position + Vector3.up * 1.1f;
         Vector3 start = origin + fwd * 0.45f;
         if (RayIgnoringPlayer(origin, fwd, 0.65f, out RaycastHit wall)) start = wall.point - fwd * 0.2f;   // 벽에 붙어 있으면 벽 앞에서
+        Vector3 vel = fwd * 2.6f + Vector3.up * 1.6f;
+        float yaw = Random.Range(0f, 360f);
+        var pick = SpawnDrop(it.id, it.displayName, it.icon, it.description, it.count, start, vel, yaw, player.transform, false);
+        if (pick == null) return false;
+        WorldSync.ItemDropped(pick, start, vel, yaw);   // 멀티: 상대 화면에도 던져짐
+        return true;
+    }
 
+    /// <summary>멀티: 잡혔을 때 가방 안 아이템을 전부 그 자리 바닥에 흩뿌림 (살아 있는 친구가 주울 수 있게).
+    /// 내 몸과는 부딪히지 않아서 쓰러진 몸 위에 걸리지 않고 바닥까지 떨어짐</summary>
+    public void ScatterAll()
+    {
+        if (player == null) player = FindFirstObjectByType<FirstPersonController>();
+        if (player == null) return;
+        var list = new System.Collections.Generic.List<int>();
+        for (int i = 0; i < SlotCount; i++) if (items[i] != null && items[i].count > 0) list.Add(i);
+        if (list.Count == 0) return;
+        float baseAng = Random.Range(0f, 360f);
+        Vector3 origin = player.transform.position + Vector3.up * 1.0f;
+        for (int k = 0; k < list.Count; k++)
+        {
+            var it = items[list[k]];
+            if (HeldItem.GetTemplate(it.id) == null) continue;
+            float ang = baseAng + 360f * k / list.Count + Random.Range(-15f, 15f);
+            Vector3 dir = Quaternion.Euler(0f, ang, 0f) * Vector3.forward;
+            if (RayIgnoringPlayer(origin, dir, 0.9f, out _)) dir = -dir;      // 벽 쪽이면 반대로
+            Vector3 start = origin + dir * 0.25f;
+            Vector3 vel = dir * Random.Range(1.2f, 2.2f) + Vector3.up * Random.Range(1.8f, 2.5f);
+            float yaw = Random.Range(0f, 360f);
+            var pick = SpawnDrop(it.id, it.displayName, it.icon, it.description, it.count, start, vel, yaw, player.transform, false);
+            if (pick == null) continue;
+            WorldSync.ItemDropped(pick, start, vel, yaw);   // 친구 화면에도 같은 곳으로 떨어짐
+            items[list[k]] = null;
+        }
+        picked = -1;
+        Refresh();
+    }
+
+    /// <summary>가방에서 던진 아이템 만들기 (내가 던질 때 / 멀티에서 상대가 던진 걸 받을 때)</summary>
+    public static ItemPickup SpawnDrop(string id, string displayName, string icon, string description, int count,
+                                       Vector3 start, Vector3 vel, float yaw, Transform ignore, bool remoteCopy)
+    {
+        var tpl = HeldItem.GetTemplate(id);
+        if (tpl == null) return null;
         var go = Instantiate(tpl);
-        go.name = "Dropped_" + it.id;
+        go.name = "Dropped_" + id;
         go.SetActive(true);
         go.transform.rotation = Quaternion.identity;
         go.transform.position = start;
@@ -185,22 +227,22 @@ public class Inventory : MonoBehaviour
         Vector3 sc = go.transform.lossyScale;
         col.center = go.transform.InverseTransformPoint(b.center);
         col.size = new Vector3(b.size.x / Mathf.Max(1e-4f, Mathf.Abs(sc.x)), b.size.y / Mathf.Max(1e-4f, Mathf.Abs(sc.y)), b.size.z / Mathf.Max(1e-4f, Mathf.Abs(sc.z))) + Vector3.one * 0.02f;
-        go.transform.RotateAround(b.center, Vector3.up, Random.Range(0f, 360f));
-        foreach (var pc in player.GetComponentsInChildren<Collider>()) Physics.IgnoreCollision(col, pc);
+        go.transform.RotateAround(b.center, Vector3.up, yaw);
+        if (ignore != null) foreach (var pc in ignore.GetComponentsInChildren<Collider>()) Physics.IgnoreCollision(col, pc);
 
         var rb = go.AddComponent<Rigidbody>();
         rb.mass = 0.3f;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
         rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-        rb.linearVelocity = fwd * 2.6f + Vector3.up * 1.6f;
-        rb.angularVelocity = Random.insideUnitSphere * 2f;
-        go.AddComponent<DroppedItem>();
+        rb.linearVelocity = vel;
+        rb.angularVelocity = new Vector3(Mathf.Sin(yaw), 0.5f, Mathf.Cos(yaw)) * 1.5f;   // 양쪽 화면에서 같게
+        go.AddComponent<DroppedItem>().remoteCopy = remoteCopy;
 
         var pick = go.AddComponent<ItemPickup>();
-        pick.itemId = it.id; pick.displayName = it.displayName; pick.icon = it.icon; pick.description = it.description;
-        pick.count = it.count;
+        pick.itemId = id; pick.displayName = displayName; pick.icon = icon; pick.description = description;
+        pick.count = count;
         pick.alertsGrandma = false;   // 이미 한 번 주운 아이템 (지팡이 다시 주워도 또 화내지 않음)
-        return true;
+        return pick;
     }
 
     // 집어 든 아이템 아이콘이 마우스를 따라다님
@@ -502,6 +544,8 @@ public class Inventory : MonoBehaviour
 /// <summary>가방에서 던진 아이템: 바닥에 멈추면 물리를 끄고 그 자리에 고정 (밀려다니지 않게)</summary>
 public class DroppedItem : MonoBehaviour
 {
+    /// <summary>멀티: 상대가 던진 걸 내 화면에 보여 주는 복사본 (멈춘 자리는 상대가 알려 줌)</summary>
+    public bool remoteCopy;
     Rigidbody rb;
     float still, life;
     void Awake() { rb = GetComponent<Rigidbody>(); }
@@ -513,8 +557,10 @@ public class DroppedItem : MonoBehaviour
         if (still > 0.3f || life > 6f)
         {
             rb.isKinematic = true; enabled = false;
+            if (remoteCopy) return;
             var pick = GetComponent<ItemPickup>();
             if (pick != null && pick.itemId == CaneTracker.CaneId) CaneTracker.OnCaneDropped(transform.position);   // 진짜 지팡이 놓은 곳으로 할머니가 걸어옴
+            if (pick != null) WorldSync.ItemSettled(pick);   // 멀티: 멈춘 자리를 상대에게 알려 줌
         }
     }
 }

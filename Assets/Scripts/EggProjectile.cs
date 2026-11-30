@@ -10,6 +10,8 @@ public class EggProjectile : MonoBehaviour
     public Vector3 velocity;
     public float gravity = 2.5f;
     public Transform owner;
+    /// <summary>멀티: 상대가 던진 걸 보여 주기만 함 (할머니에게 맞아도 판정은 던진 쪽이 함)</summary>
+    public bool cosmetic;
     [Tooltip("할머니 몸 두께 (이 거리 안으로 지나가면 맞음)")]
     public float hitRadius = 0.33f;
     [Tooltip("맞은 높이가 얼굴 중심에서 이만큼 아래까지면 얼굴로 침 (m)")]
@@ -71,7 +73,7 @@ public class EggProjectile : MonoBehaviour
     // 할머니에 맞으면 얼룩 없이 바로 사라짐
     void HitGrandma(GrandmaAI gm, bool head)
     {
-        gm.HitByEgg(head, owner != null ? owner.position : transform.position);
+        if (!cosmetic) gm.HitByEgg(head, owner != null ? owner.position : transform.position);
         Destroy(gameObject);
     }
 

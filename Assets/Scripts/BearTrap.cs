@@ -22,6 +22,10 @@ public class BearTrap : MonoBehaviour
     public float closeAngle = 82f;
 
     public bool Armed { get; private set; }
+    /// <summary>멀티: 두 컴퓨터가 같은 덫을 가리키는 번호</summary>
+    [System.NonSerialized] public int netId = -1;
+    /// <summary>멀티 참가자 화면: 덫이 닫히는 판정은 방장(진짜 할머니)이 함</summary>
+    static bool Passive => PlayerNetSync.Active && Unity.Netcode.NetworkManager.Singleton != null && !Unity.Netcode.NetworkManager.Singleton.IsServer;
     public bool Sprung { get; private set; }
 
     Transform jawA, jawB;
@@ -42,8 +46,17 @@ public class BearTrap : MonoBehaviour
         if (jawB != null) jawB0 = jawB.localRotation;
     }
 
-    /// <summary>손에서 앞으로 던지기 (대충 툭 던지는 포물선)</summary>
-    public static BearTrap Throw(Vector3 start, Vector3 forward, Transform owner)
+    /// <summary>start 에서 target(조준점 바닥)에 떨어지도록 던지는 속도 (포물선)</summary>
+    public static Vector3 VelocityTo(Vector3 start, Vector3 target)
+    {
+        Vector3 d = target - start;
+        float flat = new Vector2(d.x, d.z).magnitude;
+        float t = Mathf.Clamp(0.35f + flat * 0.07f, 0.35f, 0.9f);   // 멀수록 조금 더 오래 날아감
+        return d / t + Vector3.up * (0.5f * 9.81f * t);
+    }
+
+    /// <summary>손에서 던지기 (velocity 로 포물선을 그리며 날아가서 바닥에 설치)</summary>
+    public static BearTrap Throw(Vector3 start, Vector3 velocity, Transform owner)
     {
         if (Prefab == null) return null;
         var go = Instantiate(Prefab);
@@ -52,7 +65,7 @@ public class BearTrap : MonoBehaviour
         foreach (var c in go.GetComponentsInChildren<Collider>()) Destroy(c);
         foreach (var p in go.GetComponentsInChildren<ItemPickup>()) Destroy(p);
         foreach (var g in go.GetComponentsInChildren<ItemGlint>()) Destroy(g);
-        Vector3 flat = Vector3.ProjectOnPlane(forward, Vector3.up);
+        Vector3 flat = Vector3.ProjectOnPlane(velocity, Vector3.up);
         if (flat.sqrMagnitude < 0.01f) flat = Vector3.forward;
         flat.Normalize();
         go.transform.position = start;
@@ -60,7 +73,7 @@ public class BearTrap : MonoBehaviour
         var trap = go.GetComponent<BearTrap>();
         if (trap == null) trap = go.AddComponent<BearTrap>();
         trap.owner = owner;
-        trap.velocity = flat * 3.5f + Vector3.up * 2.2f;
+        trap.velocity = velocity;
         trap.flying = true;
         FloorLayer.Apply(go);
         return trap;
@@ -69,7 +82,7 @@ public class BearTrap : MonoBehaviour
     void Update()
     {
         if (flying) { Fly(); return; }
-        if (!Armed || Sprung) return;
+        if (!Armed || Sprung || Passive) return;
         var g = GrandmaAI.Instance;
         if (g == null || GrandmaAI.GameOver) return;
         Vector3 d = g.transform.position - transform.position;
@@ -120,6 +133,18 @@ public class BearTrap : MonoBehaviour
         Armed = false;
         PlayOneShot(snapSoundPath, snapVolume, 1f);
         g.StepOnTrap(transform.position, holdTime);
+        StartCoroutine(CloseJaws());
+        WorldSync.TrapSprung(this);   // 멀티: 상대 화면에서도 닫힘
+    }
+
+    /// <summary>멀티 참가자 화면: 방장 쪽에서 덫이 닫힘 → 소리 + 턱 닫기만</summary>
+    public void SpringVisual()
+    {
+        if (Sprung) return;
+        flying = false;
+        Sprung = true;
+        Armed = false;
+        PlayOneShot(snapSoundPath, snapVolume, 1f);
         StartCoroutine(CloseJaws());
     }
 

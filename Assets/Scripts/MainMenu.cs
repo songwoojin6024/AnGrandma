@@ -12,7 +12,7 @@ using UnityEngine.UI;
 ///  - 배경: Resources/UI/MainMenuBG (제목 AnGrandma 포함, 메뉴 글자는 지워진 그림)
 ///  - 메뉴: START GAME / MULTI-PLAY / OPTIONS / EXIT  (마우스 또는 ↑↓ + Enter)
 ///  - START GAME : 화면이 어두워지면서 gameSceneName 씬으로 이동
-///  - MULTI-PLAY : 아직 준비 중 (COMING SOON 표시)
+///  - MULTI-PLAY : 이름 입력 → 방 만들기(코드 생김) / 코드로 참가 → 대기실 → 방장이 START (MultiplayerSession)
 ///  - OPTIONS    : 마우스 감도 / 소리 크기 (게임 안 Esc 설정과 같은 값을 씀)
 /// 씬에 빈 오브젝트 하나 만들고 이 스크립트만 붙이면 UI는 실행할 때 자동으로 만들어짐.
 /// </summary>
@@ -49,6 +49,15 @@ public class MainMenu : MonoBehaviour
 
     readonly List<Item> mainItems = new List<Item>();
     readonly List<Item> optionItems = new List<Item>();
+    readonly List<Item> multiItems = new List<Item>();
+    readonly List<Item> joinItems = new List<Item>();
+    readonly List<Item> lobbyItems = new List<Item>();
+    GameObject multiGroup, joinGroup, lobbyGroup;
+    InputField nameInput, codeInput;
+    Text lobbyCode, lobbyStatus;
+    readonly Text[] lobbyPlayers = new Text[MultiplayerSession.MaxPlayers];
+    Item startItem;
+    bool leftByHost;
     List<Item> current;
     int selected = -1;
 
@@ -81,6 +90,9 @@ public class MainMenu : MonoBehaviour
         koreanFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         if (font == null) font = koreanFont;
 
+        // 게임에서 메인 화면으로 돌아왔으면 멀티 방에서 나감 (일시정지 MAIN MENU 등)
+        if (MultiplayerSession.Instance != null && MultiplayerSession.Instance.InRoom) _ = MultiplayerSession.Instance.LeaveAsync();
+        EscapeRecord.IsMultiplayer = false;
         EnsureEventSystem();
         Build();
         current = mainItems;
@@ -119,7 +131,8 @@ public class MainMenu : MonoBehaviour
     {
         FitContent();
         Animate();
-        HandleKeyboard();
+        if (!TypingInInput()) HandleKeyboard();
+        UpdateLobby();
 
         if (toastTimer > 0f)
         {
@@ -133,6 +146,7 @@ public class MainMenu : MonoBehaviour
     {
         if (busy) return;
         busy = true;
+        EscapeRecord.IsMultiplayer = false;
         StartCoroutine(LoadGame());
     }
 
@@ -152,7 +166,172 @@ public class MainMenu : MonoBehaviour
         SceneManager.LoadScene(gameSceneName);
     }
 
-    void OnMultiPlay() => ShowToast("COMING SOON");
+    // ------------------------------------------------------------------ 멀티플레이
+    void OnMultiPlay() => ShowGroup(multiGroup, multiItems);
+
+    string PlayerName()
+    {
+        string n = nameInput != null ? nameInput.text.Trim() : "";
+        return n;
+    }
+
+    bool CheckName()
+    {
+        string n = PlayerName();
+        if (n.Length == 0) { ShowToast("Enter your name first."); nameInput.ActivateInputField(); return false; }
+        PlayerPrefs.SetString(MultiplayerSession.NameKey, n);
+        PlayerPrefs.Save();
+        return true;
+    }
+
+    async void OnCreateRoom()
+    {
+        if (busy || !CheckName()) return;
+        busy = true;
+        ShowToast("Creating a room...", 30f);
+        var ms = MultiplayerSession.EnsureExists();
+        bool ok = await ms.CreateAsync(PlayerName());
+        busy = false;
+        if (this == null) return;
+        if (!ok) { ShowToast("Couldn't create a room. Check your internet."); return; }
+        ShowToast("", 0f);
+        EnterLobby();
+    }
+
+    void OnJoinRoom()
+    {
+        if (busy || !CheckName()) return;
+        ShowGroup(joinGroup, joinItems);
+        codeInput.text = "";
+        codeInput.ActivateInputField();
+    }
+
+    async void OnJoinWithCode()
+    {
+        if (busy) return;
+        string code = codeInput.text.Trim();
+        if (code.Length < 4) { ShowToast("Enter the room code."); codeInput.ActivateInputField(); return; }
+        busy = true;
+        ShowToast("Joining...", 30f);
+        var ms = MultiplayerSession.EnsureExists();
+        bool ok = await ms.JoinAsync(code, PlayerName());
+        busy = false;
+        if (this == null) return;
+        if (!ok) { ShowToast("Room not found, or it's full."); codeInput.ActivateInputField(); return; }
+        ShowToast("", 0f);
+        EnterLobby();
+    }
+
+    void EnterLobby()
+    {
+        var ms = MultiplayerSession.Instance;
+        leftByHost = false;
+        ms.Disconnected -= OnHostLeft;
+        ms.Disconnected += OnHostLeft;
+        lobbyCode.text = ms.Code;
+        startItem.rect.gameObject.SetActive(ms.IsHost);   // START 는 방장만
+        ShowGroup(lobbyGroup, lobbyItems);
+        UpdateLobby();
+    }
+
+    void OnHostLeft() => leftByHost = true;
+
+    void UpdateLobby()
+    {
+        if (lobbyGroup == null || !lobbyGroup.activeSelf) return;
+        var ms = MultiplayerSession.Instance;
+        if (leftByHost || ms == null || !ms.InRoom)
+        {
+            leftByHost = false;
+            ShowGroup(multiGroup, multiItems);
+            ShowToast("The host has left the room.");
+            return;
+        }
+        var players = ms.Players();
+        // 방장이 위, 참가자가 아래
+        players.Sort((a, b) => b.isHost.CompareTo(a.isHost));
+        bool connected = ms.ConnectedCount >= MultiplayerSession.MaxPlayers;   // 이름만 뜨고 아직 연결 중일 수 있음
+        for (int i = 0; i < lobbyPlayers.Length; i++)
+        {
+            if (i < players.Count)
+            {
+                var p = players[i];
+                bool ready = p.isHost || connected;
+                lobbyPlayers[i].text = (i + 1) + ".  " + p.name + (p.isMe ? "  (You)" : "") + (ready ? "   \u2714" : "   connecting...");
+                lobbyPlayers[i].color = HoverColor;
+            }
+            else
+            {
+                lobbyPlayers[i].text = (i + 1) + ".  waiting...";
+                lobbyPlayers[i].color = new Color(NormalColor.r, NormalColor.g, NormalColor.b, 0.6f);
+            }
+        }
+        bool full = players.Count >= MultiplayerSession.MaxPlayers && connected;
+        lobbyStatus.text = ms.IsHost
+            ? (full ? "Everyone's here. Press START." : "Send this code to your friend.")
+            : "Waiting for the host to start...";
+    }
+
+    void OnCopyCode()
+    {
+        var ms = MultiplayerSession.Instance;
+        if (ms == null || !ms.InRoom) return;
+        GUIUtility.systemCopyBuffer = ms.Code;
+        ShowToast("Code copied!");
+    }
+
+    void OnLobbyStart()
+    {
+        var ms = MultiplayerSession.Instance;
+        if (busy || ms == null || !ms.IsHost) return;
+        if (ms.PlayerCount < MultiplayerSession.MaxPlayers) { ShowToast("Waiting for your friend to join..."); return; }
+        if (ms.ConnectedCount < MultiplayerSession.MaxPlayers) { ShowToast("Your friend is still connecting..."); return; }
+        busy = true;
+        StartCoroutine(StartMulti());
+    }
+
+    IEnumerator StartMulti()
+    {
+        StartCoroutine(FadeMusic(0f, 1.2f));
+        yield return Fade(0f, 1f, 1.0f);
+        if (!MultiplayerSession.Instance.StartGame(gameSceneName))
+        {
+            busy = false;
+            StartCoroutine(Fade(1f, 0f, 0.5f));
+            ShowToast("Couldn't start the game.");
+        }
+    }
+
+    async void OnLeaveLobby()
+    {
+        if (busy) return;
+        var ms = MultiplayerSession.Instance;
+        busy = true;
+        if (ms != null) { ms.Disconnected -= OnHostLeft; await ms.LeaveAsync(); }
+        busy = false;
+        if (this == null) return;
+        ShowGroup(multiGroup, multiItems);
+    }
+
+    void ShowGroup(GameObject group, List<Item> items)
+    {
+        mainGroup.SetActive(group == mainGroup);
+        optionsGroup.SetActive(group == optionsGroup);
+        multiGroup.SetActive(group == multiGroup);
+        joinGroup.SetActive(group == joinGroup);
+        lobbyGroup.SetActive(group == lobbyGroup);
+        current = items;
+        foreach (var it in current) it.hover = 0f;
+        selected = -1;
+        EventSystem.current?.SetSelectedGameObject(null);
+    }
+
+    static bool TypingInInput()
+    {
+        var sel = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+        var input = sel != null ? sel.GetComponent<InputField>() : null;
+        return input != null && input.isFocused;
+    }
 
     void OnOptions() => SetOptions(true);
 
@@ -166,19 +345,12 @@ public class MainMenu : MonoBehaviour
 #endif
     }
 
-    void SetOptions(bool open)
-    {
-        mainGroup.SetActive(!open);
-        optionsGroup.SetActive(open);
-        current = open ? optionItems : mainItems;
-        foreach (var it in current) it.hover = 0f;
-        selected = -1;
-    }
+    void SetOptions(bool open) => ShowGroup(open ? optionsGroup : mainGroup, open ? optionItems : mainItems);
 
-    void ShowToast(string msg)
+    void ShowToast(string msg, float seconds = 2.2f)
     {
         toast.text = msg;
-        toastTimer = 2.2f;
+        toastTimer = seconds;
     }
 
     // ------------------------------------------------------------------ 키보드
@@ -193,8 +365,13 @@ public class MainMenu : MonoBehaviour
             selected = selected < 0 || selected >= current.Count - 1 ? 0 : selected + 1;
         if ((kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame) && selected >= 0)
             current[selected].action?.Invoke();
-        if (kb.escapeKey.wasPressedThisFrame && current == optionItems)
-            SetOptions(false);
+        if (kb.escapeKey.wasPressedThisFrame)
+        {
+            if (current == optionItems) SetOptions(false);
+            else if (current == multiItems) ShowGroup(mainGroup, mainItems);
+            else if (current == joinItems) ShowGroup(multiGroup, multiItems);
+            else if (current == lobbyItems) OnLeaveLobby();
+        }
     }
 
     // ------------------------------------------------------------------ 애니메이션
@@ -345,6 +522,48 @@ public class MainMenu : MonoBehaviour
         AddItem(optionItems, optionsGroup.transform, "BACK", 140, 890, 64, () => { PlayerPrefs.Save(); SetOptions(false); });
         optionsGroup.SetActive(false);
 
+        // ---- 멀티플레이: 이름 + 방 만들기 / 참가
+        multiGroup = MakeGroup("Multi");
+        MakeHeader(multiGroup.transform, "MULTI-PLAY", 380);
+        MakeLabel(multiGroup.transform, "YOUR NAME", 470);
+        nameInput = MakeInput(multiGroup.transform, 140, 525, 520, "Enter your name", 12);
+        nameInput.text = PlayerPrefs.GetString(MultiplayerSession.NameKey, "");
+        AddItem(multiItems, multiGroup.transform, "CREATE ROOM", 140, 635, 64, OnCreateRoom);
+        AddItem(multiItems, multiGroup.transform, "JOIN ROOM", 140, 720, 64, OnJoinRoom);
+        AddItem(multiItems, multiGroup.transform, "BACK", 140, 890, 64, () => ShowGroup(mainGroup, mainItems));
+        multiGroup.SetActive(false);
+
+        // ---- 참가: 코드 입력
+        joinGroup = MakeGroup("Join");
+        MakeHeader(joinGroup.transform, "JOIN ROOM", 380);
+        MakeLabel(joinGroup.transform, "ROOM CODE", 470);
+        codeInput = MakeInput(joinGroup.transform, 140, 525, 420, "ABC123", 12);
+        codeInput.onValueChanged.AddListener(v => { string up = v.ToUpperInvariant(); if (up != v) codeInput.text = up; });
+        codeInput.onEndEdit.AddListener(_ => { var k = Keyboard.current; if (k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) OnJoinWithCode(); });
+        AddItem(joinItems, joinGroup.transform, "JOIN", 140, 635, 64, OnJoinWithCode);
+        AddItem(joinItems, joinGroup.transform, "BACK", 140, 890, 64, () => ShowGroup(multiGroup, multiItems));
+        joinGroup.SetActive(false);
+
+        // ---- 대기실
+        lobbyGroup = MakeGroup("Lobby");
+        MakeLabel(lobbyGroup.transform, "ROOM CODE", 380);
+        lobbyCode = MakeText("Code", lobbyGroup.transform, "", 72, koreanFont, TextAnchor.MiddleLeft);
+        PlaceTopLeft(lobbyCode.rectTransform, 140, 450, 420, 90);
+        lobbyCode.color = HoverColor;
+        AddItem(lobbyItems, lobbyGroup.transform, "COPY", 560, 452, 40, OnCopyCode);
+        for (int i = 0; i < lobbyPlayers.Length; i++)
+        {
+            lobbyPlayers[i] = MakeText("Player" + i, lobbyGroup.transform, "", 40, koreanFont, TextAnchor.MiddleLeft);
+            PlaceTopLeft(lobbyPlayers[i].rectTransform, 145, 560 + i * 62, 700, 56);
+        }
+        lobbyStatus = MakeText("Status", lobbyGroup.transform, "", 30, font, TextAnchor.MiddleLeft);
+        PlaceTopLeft(lobbyStatus.rectTransform, 145, 700, 800, 44);
+        lobbyStatus.color = new Color(0.85f, 0.7f, 0.5f, 0.9f);
+        AddItem(lobbyItems, lobbyGroup.transform, "START", 140, 790, 64, OnLobbyStart);
+        startItem = lobbyItems[lobbyItems.Count - 1];
+        AddItem(lobbyItems, lobbyGroup.transform, "LEAVE", 140, 890, 64, OnLeaveLobby);
+        lobbyGroup.SetActive(false);
+
         // ---- 안내 문구 (COMING SOON 등)
         toast = MakeText("Toast", content, "", 34, font, TextAnchor.MiddleLeft);
         PlaceTopLeft(toast.rectTransform, 150, 980, 900, 50);
@@ -353,6 +572,56 @@ public class MainMenu : MonoBehaviour
         // ---- 화면 전환용 검은 막
         fade = MakeImage("Fade", canvasGo.transform, Color.black);
         Stretch(fade.rectTransform);
+    }
+
+    void MakeHeader(Transform parent, string text, float y)
+    {
+        var h = MakeText("Header", parent, text, 58, font, TextAnchor.MiddleLeft);
+        PlaceTopLeft(h.rectTransform, 140, y, 700, 80);
+        h.color = HoverColor;
+    }
+
+    void MakeLabel(Transform parent, string text, float y)
+    {
+        var l = MakeText("Label", parent, text, 30, font, TextAnchor.MiddleLeft);
+        PlaceTopLeft(l.rectTransform, 145, y, 500, 44);
+        l.color = NormalColor;
+    }
+
+    // 글자 입력 칸 (이름 / 방 코드). 한글 이름도 보이게 기본 글꼴 사용
+    InputField MakeInput(Transform parent, float x, float y, float w, string placeholder, int limit)
+    {
+        var go = new GameObject("Input", typeof(RectTransform), typeof(Image), typeof(InputField));
+        go.transform.SetParent(parent, false);
+        PlaceTopLeft(go.GetComponent<RectTransform>(), x, y, w, 72);
+        var bgImg = go.GetComponent<Image>();
+        bgImg.color = new Color(0f, 0f, 0f, 0.45f);
+        bgImg.raycastTarget = true;
+        var line = MakeImage("Underline", go.transform, new Color(0.8f, 0.6f, 0.38f, 0.8f));
+        line.rectTransform.anchorMin = new Vector2(0, 0); line.rectTransform.anchorMax = new Vector2(1, 0);
+        line.rectTransform.offsetMin = Vector2.zero; line.rectTransform.offsetMax = new Vector2(0, 3);
+
+        var txt = MakeText("Text", go.transform, "", 40, koreanFont, TextAnchor.MiddleLeft);
+        Stretch(txt.rectTransform);
+        txt.rectTransform.offsetMin = new Vector2(18, 0); txt.rectTransform.offsetMax = new Vector2(-18, 0);
+        txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+        txt.supportRichText = false;
+        txt.color = HoverColor;
+        var ph = MakeText("Placeholder", go.transform, placeholder, 34, koreanFont, TextAnchor.MiddleLeft);
+        Stretch(ph.rectTransform);
+        ph.rectTransform.offsetMin = new Vector2(18, 0); ph.rectTransform.offsetMax = new Vector2(-18, 0);
+        ph.color = new Color(NormalColor.r, NormalColor.g, NormalColor.b, 0.4f);
+        ph.fontStyle = FontStyle.Italic;
+
+        var input = go.GetComponent<InputField>();
+        input.textComponent = txt;
+        input.placeholder = ph;
+        input.characterLimit = limit;
+        input.lineType = InputField.LineType.SingleLine;
+        input.caretColor = HoverColor;
+        input.selectionColor = new Color(0.8f, 0.6f, 0.38f, 0.4f);
+        var nav = input.navigation; nav.mode = Navigation.Mode.None; input.navigation = nav;
+        return input;
     }
 
     GameObject MakeGroup(string name)

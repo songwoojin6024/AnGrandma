@@ -66,12 +66,30 @@ public class MusicBox : MonoBehaviour
     public void Play()
     {
         if (!CanPlay || src.clip == null) return;
+        StartPlaying();
+        if (GrandmaAI.Instance != null) GrandmaAI.Instance.HearMusic(this);
+        WorldSync.MusicChanged(this, true);   // 멀티: 친구 화면에서도 켜짐
+    }
+
+    void StartPlaying()
+    {
         IsPlaying = true;
         endTime = Time.time + playTime;
         src.time = 0f;
         src.Play();
         Fade(musicVolume, 0.4f);
-        if (GrandmaAI.Instance != null) GrandmaAI.Instance.HearMusic(this);
+    }
+
+    /// <summary>멀티: 친구 쪽에서 켜지거나 꺼짐 (할머니에게 알리는 건 켠 쪽이 이미 함)</summary>
+    public void RemoteSet(bool on)
+    {
+        if (on)
+        {
+            if (!IsPlaying && src.clip != null) StartPlaying();
+            var g = GrandmaAI.Instance;
+            if (g != null && !g.IsPuppet) g.HearMusic(this);   // 방장: 친구가 켠 오르골로 할머니가 감
+        }
+        else TurnOff();
     }
 
     /// <summary>끄기 (시간이 다 됐거나 할머니가 끔)</summary>
@@ -81,6 +99,7 @@ public class MusicBox : MonoBehaviour
         IsPlaying = false;
         readyTime = Time.time + cooldown;
         Fade(0f, 0.6f);
+        WorldSync.MusicChanged(this, false);
     }
 
     void Fade(float to, float time)

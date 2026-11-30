@@ -36,6 +36,7 @@ public class EscapeZone : MonoBehaviour
         msgCooldown -= Time.deltaTime;
         foreach (var p in FindObjectsByType<FirstPersonController>(FindObjectsSortMode.None))
         {
+            if (p.IsDead) continue;   // 멀티: 잡힌 사람은 탈출 못 함
             Vector3 d = p.transform.position - transform.position;
             float along = Vector3.Dot(d, outward.normalized);
             float side = Vector3.Dot(d, Vector3.Cross(Vector3.up, outward.normalized));
@@ -49,7 +50,7 @@ public class EscapeZone : MonoBehaviour
             }
             if (inv.Has("cane_real"))
             {
-                if (along >= endingStartDistance) { done = true; EscapeEnding.Play(p); return; }
+                if (along >= endingStartDistance) { done = true; MultiplayerGame.OnLocalEscaped(); EscapeEnding.Play(p); return; }
                 continue;   // 몇 걸음 더 나가야 함
             }
             if (msgCooldown <= 0f)

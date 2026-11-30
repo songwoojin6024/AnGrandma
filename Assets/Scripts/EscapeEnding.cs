@@ -94,7 +94,8 @@ public class EscapeEnding : MonoBehaviour
         camGo.transform.LookAt(look);
         StartCoroutine(Dolly(camGo.transform, camStart, camEnd, look, 16f));
 
-        grandma.PrepareEnding(start, seat.position);
+        bool puppet = grandma.IsPuppet;   // 멀티 참가자: 할머니는 방장 화면 그대로 따라옴
+        if (!puppet) grandma.PrepareEnding(start, seat.position);
 
         // 텅 빈 의자가 혼자 흔들리는 장면
         yield return Fade(1f, 0f, 1.4f);
@@ -102,9 +103,15 @@ public class EscapeEnding : MonoBehaviour
 
         // 3) 할머니가 비틀거리며 들어와 털썩 앉음
         bool sat = false;
-        grandma.StartCoroutine(grandma.EndingWalkAndSit(() => sat = true));
+        if (!puppet) grandma.StartCoroutine(grandma.EndingWalkAndSit(() => sat = true));
         float wait = 0f;
-        while (!sat && wait < 15f) { wait += Time.deltaTime; yield return null; }
+        // 참가자: 방장 할머니가 의자에 거의 다 와서 앉을 때까지 (최대 15초)
+        while (!sat && wait < 15f)
+        {
+            wait += Time.deltaTime;
+            if (puppet && wait > 1f && Vector3.Distance(grandma.transform.position, seat.position) < 0.35f) sat = true;
+            yield return null;
+        }
 
         if (chair != null) StartCoroutine(BigRock(chair));
         yield return new WaitForSeconds(0.9f);

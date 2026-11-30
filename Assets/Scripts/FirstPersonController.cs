@@ -72,6 +72,8 @@ public class FirstPersonController : MonoBehaviour
     /// <summary>웅크리고 있는지 (할머니 청각 판정에 사용: 거의 안 들림)</summary>
     public bool IsCrouching { get; private set; }
     public bool IsDead { get; private set; }
+    /// <summary>점프한 횟수 (멀티에서 상대 화면 점프 애니메이션용)</summary>
+    public int JumpCount { get; private set; }
     /// <summary>스태미나 0~1 (StaminaBar 가 표시)</summary>
     public float Stamina { get; private set; } = 1f;
     /// <summary>스태미나를 다 써서 지친 상태 (staminaRecoverAt 까지 못 뜀)</summary>
@@ -113,6 +115,7 @@ public class FirstPersonController : MonoBehaviour
         if (GetComponent<Footsteps>() == null) gameObject.AddComponent<Footsteps>();   // 발소리
         if (GetComponent<HeldItem>() == null) gameObject.AddComponent<HeldItem>();   // 손에 든 아이템
         if (GetComponent<FloorLayer>() == null) gameObject.AddComponent<FloorLayer>();   // 2층에선 1층 전등 빛 안 받게
+        if (EscapeRecord.IsMultiplayer && GetComponent<PlayerNetSync>() == null) gameObject.AddComponent<PlayerNetSync>();   // 멀티: 상대에게 내 위치 보내기
         bodyRenderers = GetComponentsInChildren<SkinnedMeshRenderer>();
         SetBodyVisible(false);
 
@@ -171,6 +174,7 @@ public class FirstPersonController : MonoBehaviour
             verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
             lastJumpTime = Time.time;
             if (anim != null) { anim.ResetTrigger(JumpHash); anim.SetTrigger(JumpHash); }
+            JumpCount++;   // 멀티: 상대 화면에도 점프 애니메이션
         }
         verticalVelocity += gravity * Time.deltaTime;
 

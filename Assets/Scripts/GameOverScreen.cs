@@ -27,7 +27,8 @@ public class GameOverScreen : MonoBehaviour
     CanvasGroup group;
     Image background;
     Image fade;
-    Text yesText, noText;
+    Text yesText, noText, askText, statusText;
+    static bool Multi => PlayerNetSync.Active && MultiplayerGame.Instance != null;
     int selected = 0;   // 0 = YES, 1 = NO
     bool ready, busy;
 
@@ -92,12 +93,37 @@ public class GameOverScreen : MonoBehaviour
             if (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame) Choose(selected);
         }
 
+        if (Multi) UpdateMulti();
         // 선택된 쪽은 살짝 깜빡임
         float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 5f);
         yesText.color = selected == 0 ? OnColor * pulse : OffColor;
         noText.color = selected == 1 ? OnColor * pulse : OffColor;
+        var mg = MultiplayerGame.Instance;
+        if (Multi && mg.FriendLeft)
+        {
+            yesText.gameObject.SetActive(false);
+            selected = 1;
+            noText.text = "*MAIN MENU*";
+            noText.rectTransform.anchoredPosition = new Vector2(0, -140);
+            return;
+        }
         yesText.text = selected == 0 ? "*YES*" : "YES";
         noText.text = selected == 1 ? "*NO*" : "NO";
+    }
+
+    void UpdateMulti()
+    {
+        var mg = MultiplayerGame.Instance;
+        string friend = string.IsNullOrEmpty(mg.FriendDisplayName) ? "Friend" : mg.FriendDisplayName;
+        if (mg.FriendLeft)
+        {
+            askText.text = friend + " has left.";
+            askText.font = statusText.font;
+            statusText.text = "";
+            return;
+        }
+        statusText.text = MultiplayerGame.MyName + (mg.MyVote == 1 ? "  \u2714" : "  ...") + "          "
+                        + friend + (mg.FriendVote == 1 ? "  \u2714" : "  ...");
     }
 
     void Select(int i) { if (!busy) selected = i; }
@@ -105,9 +131,28 @@ public class GameOverScreen : MonoBehaviour
     void Choose(int i)
     {
         if (!ready || busy) return;
+        if (Multi)
+        {
+            var mg = MultiplayerGame.Instance;
+            if (i == 0 && !mg.FriendLeft) { if (mg.MyVote != 1) MultiplayerGame.Vote(true); return; }   // YES: 친구도 누르면 같이 다시 시작
+            busy = true;
+            StartCoroutine(LeaveMulti());
+            return;
+        }
         busy = true;
         selected = i;
         StartCoroutine(Leave(i == 0));
+    }
+
+    IEnumerator LeaveMulti()
+    {
+        fade.raycastTarget = true;
+        for (float t = 0f; t < 0.6f; t += Time.unscaledDeltaTime)
+        {
+            fade.color = new Color(0f, 0f, 0f, Mathf.SmoothStep(0f, 1f, t / 0.6f));
+            yield return null;
+        }
+        MultiplayerGame.LeaveToMenu();
     }
 
     IEnumerator Leave(bool retry)
@@ -174,12 +219,15 @@ public class GameOverScreen : MonoBehaviour
         var glow = title.gameObject.AddComponent<Outline>();
         glow.effectColor = new Color(0.4f, 0f, 0f, 0.6f);
         glow.effectDistance = new Vector2(3, -3);
-        MakeText(bgGo.transform, "CONTINUE?", 60, AskColor, new Vector2(0, -20));
+        askText = MakeText(bgGo.transform, "CONTINUE?", 60, AskColor, new Vector2(0, -20));
 
         yesText = MakeText(bgGo.transform, "*YES*", 64, OnColor, new Vector2(-170, -140));
         noText = MakeText(bgGo.transform, "NO", 64, OffColor, new Vector2(170, -140));
         MakeButton(yesText, 0);
         MakeButton(noText, 1);
+        // 멀티: YES / NO 아래에 누가 YES 를 눌렀는지 (이름 ✔)
+        statusText = MakeText(bgGo.transform, "", 40, AskColor, new Vector2(0, -250));
+        statusText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
         var fadeGo = new GameObject("Fade", typeof(RectTransform), typeof(Image));
         fadeGo.transform.SetParent(canvasGo.transform, false);

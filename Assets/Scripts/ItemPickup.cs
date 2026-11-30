@@ -12,6 +12,8 @@ public class ItemPickup : MonoBehaviour
     public string description = "";
     [Tooltip("몇 개짜리인지 (가방에서 내려놓은 묶음)")]
     public int count = 1;
+    /// <summary>멀티: 두 컴퓨터가 같은 아이템을 가리키는 번호 (WorldSync 가 붙임, -1 = 없음)</summary>
+    [System.NonSerialized] public int netId = -1;
     [Tooltip("집으면 할머니가 알아챔 (지팡이)")]
     public bool alertsGrandma;
 
@@ -42,6 +44,7 @@ public class ItemPickup : MonoBehaviour
             Flashlight.Owned = true;
             HeldItem.RegisterTemplate(itemId, gameObject);
             Inventory.Toast("Picked up: " + displayName);
+            WorldSync.ItemTaken(this);   // 멀티: 상대 화면에서도 사라짐
             Destroy(gameObject);
             return;
         }
@@ -49,6 +52,7 @@ public class ItemPickup : MonoBehaviour
         if (!inv.Add(new Inventory.Item { id = itemId, displayName = displayName, icon = icon, description = description, count = Mathf.Max(1, count) })) return;
         HeldItem.RegisterTemplate(itemId, gameObject);   // 손에 들 때 쓸 모양 복사
         if (alertsGrandma && GrandmaAI.Instance != null) GrandmaAI.Instance.Alert(transform.position);
+        WorldSync.ItemTaken(this);   // 멀티: 상대 화면에서도 사라짐
         Destroy(gameObject);
     }
 }

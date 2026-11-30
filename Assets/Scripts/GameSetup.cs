@@ -41,6 +41,10 @@ public class GameSetup : MonoBehaviour
 
     void Start()
     {
+        // 멀티: 두 컴퓨터가 같은 씨앗(방 코드)으로 → 아이템이 똑같은 자리에 놓임
+        if (PlayerNetSync.Active && MultiplayerSession.Instance != null && MultiplayerSession.Instance.InRoom)
+            GameRng.Seed(GameRng.SeedFrom(MultiplayerSession.Instance.Code));
+        else GameRng.Randomize();
         Inventory.EnsureExists();
         PlaceKeys();
         PlaceCanes();
@@ -66,7 +70,7 @@ public class GameSetup : MonoBehaviour
     {
         if (plateModel == null || plateCount <= 0) { if (plateModel == null) Debug.LogWarning("[GameSetup] 접시 모델이 연결 안 됨"); return; }
         if (plateSink == null) { var go = GameObject.Find("Kitchen_Sink (Model)"); if (go != null) plateSink = go.transform; }
-        bool onSink = plateSink != null && (eggTable == null || Random.value < 0.5f);
+        bool onSink = plateSink != null && (eggTable == null || GameRng.Value < 0.5f);
         Vector3 spot; Transform parent;
         if (onSink && TrySinkSpot(plateSink, out spot)) parent = plateSink;
         else if (eggTable != null)
@@ -74,7 +78,7 @@ public class GameSetup : MonoBehaviour
             Bounds tb = BoundsOf(eggTable.gameObject);
             Vector3 along = tb.size.x >= tb.size.z ? Vector3.right : Vector3.forward;
             float span = Mathf.Max(tb.size.x, tb.size.z);
-            Vector3 p = tb.center + along * (span * 0.36f * (Random.value < 0.5f ? 1f : -1f));
+            Vector3 p = tb.center + along * (span * 0.36f * (GameRng.Value < 0.5f ? 1f : -1f));
             spot = new Vector3(p.x, tb.max.y, p.z);
             foreach (var h in Physics.RaycastAll(new Vector3(p.x, tb.max.y + 0.3f, p.z), Vector3.down, tb.size.y + 0.6f, ~0, QueryTriggerInteraction.Ignore))
                 if (h.collider.transform.IsChildOf(eggTable) && h.point.y > tb.center.y) { spot.y = Mathf.Min(spot.y, h.point.y); }
@@ -83,7 +87,7 @@ public class GameSetup : MonoBehaviour
         else { Debug.LogWarning("[GameSetup] 접시 놓을 곳이 없음"); return; }
 
         float y = spot.y + 0.002f;
-        float yaw = Random.Range(0f, 360f);
+        float yaw = GameRng.Range(0f, 360f);
         for (int i = 0; i < plateCount; i++)   // 한 줄로 차곡차곡 쌓기 (같은 방향, 같은 중심)
         {
             var plate = MakePlate();
@@ -162,7 +166,7 @@ public class GameSetup : MonoBehaviour
         var pick = root.AddComponent<ItemPickup>();
         pick.itemId = PlateProjectile.ItemId; pick.displayName = "Plate"; pick.icon = "Icon_Plate";
         pick.description = "Throw it with [Left Click]. It shatters loudly and lures her.";
-        root.transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
+        root.transform.rotation = Quaternion.Euler(0, GameRng.Range(0f, 360f), 0);
         return root;
     }
 
@@ -215,10 +219,10 @@ public class GameSetup : MonoBehaviour
             if (t.GetComponentInChildren<ItemPickup>() != null) return false;   // 이미 다른 아이템(손전등 / 망치 / 열쇠)이 든 곳 제외
             return true;
         }
-        foreach (var d in FindObjectsByType<Drawer>(FindObjectsSortMode.None)) if (Ok(d.transform)) spots.Add((d.PutInside, d.transform));
-        foreach (var s in FindObjectsByType<ItemSpot>(FindObjectsSortMode.None)) if (Ok(s.transform)) spots.Add((s.PutInside, s.transform));
+        foreach (var d in WorldSync.Sorted<Drawer>()) if (Ok(d.transform)) spots.Add((d.PutInside, d.transform));
+        foreach (var s in WorldSync.Sorted<ItemSpot>()) if (Ok(s.transform)) spots.Add((s.PutInside, s.transform));
         if (spots.Count == 0) { Debug.LogWarning("[GameSetup] 곰덫 숨길 곳이 없음"); return; }
-        spots = spots.OrderBy(_ => Random.value).ToList();
+        spots = spots.OrderBy(_ => GameRng.Value).ToList();
         for (int i = 0; i < Mathf.Min(bearTrapCount, spots.Count); i++)
         {
             var t = MakeBearTrapPickup();
@@ -240,7 +244,7 @@ public class GameSetup : MonoBehaviour
         pick.itemId = BearTrap.ItemId; pick.displayName = "Bear Trap"; pick.icon = "Icon_BearTrap";
         pick.description = "Hold it and press [R] to set it on the floor.";
         root.AddComponent<ItemGlint>();
-        root.transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
+        root.transform.rotation = Quaternion.Euler(0, GameRng.Range(0f, 360f), 0);
         return root;
     }
 
@@ -272,14 +276,14 @@ public class GameSetup : MonoBehaviour
             if (bar != null && bar.blockedRoom.size != Vector3.zero && bar.blockedRoom.Contains(t.position)) return false;
             if (bar != null && !string.IsNullOrEmpty(bar.roomPrefix))
                 for (var p = t; p != null; p = p.parent) if (p.name.StartsWith(bar.roomPrefix)) return false;   // 판자로 막힌 방 가구 안은 제외
-            foreach (var fl in FindObjectsByType<ItemPickup>(FindObjectsSortMode.None))
+            foreach (var fl in WorldSync.Sorted<ItemPickup>())
                 if (fl.itemId == Flashlight.ItemId && (fl.transform.position - t.position).sqrMagnitude < 0.5f) return false;
             return true;
         }
-        foreach (var d in FindObjectsByType<Drawer>(FindObjectsSortMode.None)) if (Ok(d.transform)) spots.Add((d.PutInside, d.transform));
-        foreach (var s in FindObjectsByType<ItemSpot>(FindObjectsSortMode.None)) if (Ok(s.transform)) spots.Add((s.PutInside, s.transform));
+        foreach (var d in WorldSync.Sorted<Drawer>()) if (Ok(d.transform)) spots.Add((d.PutInside, d.transform));
+        foreach (var s in WorldSync.Sorted<ItemSpot>()) if (Ok(s.transform)) spots.Add((s.PutInside, s.transform));
         if (spots.Count == 0) { Debug.LogWarning("[GameSetup] 망치 숨길 곳이 없음"); return; }
-        var pick = spots[Random.Range(0, spots.Count)];
+        var pick = spots[GameRng.Range(0, spots.Count)];
         var hammer = MakeHammer();
         pick.put(hammer.transform);
         hammer.AddComponent<DrawerHint>();   // 닫힌 서랍 틈으로 빛이 살짝 새어 나옴
@@ -308,7 +312,7 @@ public class GameSetup : MonoBehaviour
         pick.itemId = Barricade.HammerId; pick.displayName = "Hammer"; pick.icon = "Icon_Hammer";
         pick.description = "Break the boards. [E] x3";
         root.AddComponent<ItemGlint>();   // 찾기 쉽게 은은하게 반짝임
-        root.transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
+        root.transform.rotation = Quaternion.Euler(0, GameRng.Range(0f, 360f), 0);
         return root;
     }
 
@@ -324,7 +328,7 @@ public class GameSetup : MonoBehaviour
     void PlaceMusicBoxes()
     {
         // 씬에 이미 놓아 둔 오르골이 있으면 그걸 씀 (직접 옮긴 위치 그대로)
-        if (FindObjectsByType<MusicBox>(FindObjectsSortMode.None).Length > 0) return;
+        if (WorldSync.Sorted<MusicBox>().Length > 0) return;
         foreach (var deskName in musicBoxDesks)
         {
             var desk = GameObject.Find(deskName);
@@ -353,7 +357,7 @@ public class GameSetup : MonoBehaviour
         {
             var go = GameObject.Find("Kitchen_DiningTable (Model)");
             if (go == null)
-                foreach (var t in FindObjectsByType<Transform>(FindObjectsSortMode.None))
+                foreach (var t in WorldSync.Sorted<Transform>())
                     if (t.name.Contains("DiningTable")) { go = t.gameObject; break; }
             if (go != null) eggTable = go.transform;
         }
@@ -368,7 +372,7 @@ public class GameSetup : MonoBehaviour
             Vector3 p = c;
             for (int tries = 0; tries < 20; tries++)
             {
-                p = c + new Vector3(Random.Range(-rx, rx), 0, Random.Range(-rz, rz));
+                p = c + new Vector3(GameRng.Range(-rx, rx), 0, GameRng.Range(-rz, rz));
                 if (placed.TrueForAll(q => (new Vector3(q.x, 0, q.z) - new Vector3(p.x, 0, p.z)).magnitude > eggLength * 1.6f)) break;
             }
             // 위에서 아래로 쏴서 식탁 윗면 높이 찾기
@@ -408,7 +412,7 @@ public class GameSetup : MonoBehaviour
         m.transform.localScale *= eggLength / Mathf.Max(0.0001f, Mathf.Max(b.size.x, b.size.y, b.size.z));
         b = BoundsOf(m);
         m.transform.position += root.transform.position - b.center;
-        root.transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
+        root.transform.rotation = Quaternion.Euler(0, GameRng.Range(0f, 360f), 0);
 
         b = BoundsOf(m);
         var box = root.AddComponent<BoxCollider>();
@@ -425,12 +429,12 @@ public class GameSetup : MonoBehaviour
         if (FindFirstObjectByType<Flashlight>() == null) gameObject.AddComponent<Flashlight>();
         // 후보: 1층(높이 1.5m 아래) 서랍 + 아이템 자리 (할머니 책상 위는 제외)
         var spots = new List<(System.Action<Transform> put, Transform at)>();
-        foreach (var d in FindObjectsByType<Drawer>(FindObjectsSortMode.None))
+        foreach (var d in WorldSync.Sorted<Drawer>())
             if (d.transform.position.y < 1.5f) spots.Add((d.PutInside, d.transform));
-        foreach (var s in FindObjectsByType<ItemSpot>(FindObjectsSortMode.None))
+        foreach (var s in WorldSync.Sorted<ItemSpot>())
             if (s.transform.position.y < 1.5f && (keyTable == null || !s.transform.IsChildOf(keyTable))) spots.Add((s.PutInside, s.transform));
         if (spots.Count == 0) { Debug.LogWarning("[GameSetup] 손전등 숨길 곳이 없음"); return; }
-        var pick = spots[Random.Range(0, spots.Count)];
+        var pick = spots[GameRng.Range(0, spots.Count)];
         var fl = MakeFlashlight();
         pick.put(fl.transform);
         fl.AddComponent<DrawerHint>();   // 닫힌 서랍 틈으로 빛이 살짝 새어 나옴
@@ -462,7 +466,7 @@ public class GameSetup : MonoBehaviour
         pick.itemId = Flashlight.ItemId; pick.displayName = "Flashlight"; pick.icon = "Icon_Flashlight";
         pick.description = "[F] on / off";
         root.AddComponent<ItemGlint>();
-        root.transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
+        root.transform.rotation = Quaternion.Euler(0, GameRng.Range(0f, 360f), 0);
         return root;
     }
 
@@ -495,7 +499,7 @@ public class GameSetup : MonoBehaviour
         pick.itemId = Flashlight.ItemId; pick.displayName = "Flashlight"; pick.icon = "Icon_Flashlight";
         pick.description = "[F] on / off";
         root.AddComponent<ItemGlint>();
-        root.transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
+        root.transform.rotation = Quaternion.Euler(0, GameRng.Range(0f, 360f), 0);
         return root;
     }
 
@@ -527,10 +531,10 @@ public class GameSetup : MonoBehaviour
 
         // 후보: 서랍 + 냉장고 문 안쪽 같은 자리(ItemSpot)
         var spots = new List<System.Action<Transform>>();
-        foreach (var d in FindObjectsByType<Drawer>(FindObjectsSortMode.None)) spots.Add(d.PutInside);
-        foreach (var s in FindObjectsByType<ItemSpot>(FindObjectsSortMode.None))
+        foreach (var d in WorldSync.Sorted<Drawer>()) spots.Add(d.PutInside);
+        foreach (var s in WorldSync.Sorted<ItemSpot>())
             if (keyTable == null || !s.transform.IsChildOf(keyTable)) spots.Add(s.PutInside);   // 책상 위 자리는 랜덤 후보에서 제외
-        spots = spots.OrderBy(_ => Random.value).ToList();
+        spots = spots.OrderBy(_ => GameRng.Value).ToList();
         if (spots.Count == 0) { Debug.LogWarning("[GameSetup] 열쇠를 숨길 곳(서랍 / 냉장고)이 없음"); return; }
         for (int i = 0; i < rest; i++) spots[i % spots.Count](MakeKeyObject().transform);
         Debug.Log($"[GameSetup] 열쇠: 책상 위 {onTable}개 + {spots.Count}곳 중 랜덤 {rest}개");
@@ -556,7 +560,7 @@ public class GameSetup : MonoBehaviour
         if (caneModel == null) { Debug.LogWarning("[GameSetup] 지팡이 모델이 비어 있음"); return; }
         // 후보: 침대 위 (매트리스 윗면)
         var spots = new List<(Vector3 pos, Vector3 along)>();
-        foreach (var hs in FindObjectsByType<HidingSpot>(FindObjectsSortMode.None))
+        foreach (var hs in WorldSync.Sorted<HidingSpot>())
         {
             if (hs.kind != HidingSpot.Kind.UnderBed) continue;
             var rs = hs.GetComponentsInChildren<Renderer>();
@@ -565,9 +569,9 @@ public class GameSetup : MonoBehaviour
             Vector3 from = new Vector3(b.center.x, b.max.y + 0.5f, b.center.z);
             if (Physics.Raycast(from, Vector3.down, out RaycastHit hit, 3f)) spots.Add((hit.point, b.size.x > b.size.z ? Vector3.right : Vector3.forward));
         }
-        spots = spots.OrderBy(_ => Random.value).ToList();
+        spots = spots.OrderBy(_ => GameRng.Value).ToList();
         if (spots.Count == 0) { Debug.LogWarning("[GameSetup] 지팡이 놓을 침대가 없음"); return; }
-        int realIdx = Random.Range(0, Mathf.Min(2, spots.Count));
+        int realIdx = GameRng.Range(0, Mathf.Min(2, spots.Count));
         for (int i = 0; i < Mathf.Min(2, spots.Count); i++)
             MakeCane(spots[i].pos, spots[i].along, i == realIdx);
     }
@@ -578,14 +582,14 @@ public class GameSetup : MonoBehaviour
         Bounds tb = BoundsOf(keyTable.gameObject);
         Vector3 along = tb.size.x >= tb.size.z ? Vector3.right : Vector3.forward;
         float span = Mathf.Max(tb.size.x, tb.size.z) * 0.5f;
-        float off = total <= 1 ? Random.Range(-0.3f, 0.3f) * span : Mathf.Lerp(-0.25f, 0.25f, index / (float)(total - 1)) * span;
+        float off = total <= 1 ? GameRng.Range(-0.3f, 0.3f) * span : Mathf.Lerp(-0.25f, 0.25f, index / (float)(total - 1)) * span;
         Vector3 p = tb.center + along * off;
         float top = tb.max.y;
         foreach (var h in Physics.RaycastAll(new Vector3(p.x, tb.max.y + 0.3f, p.z), Vector3.down, tb.size.y + 0.5f))
             if (h.collider.transform.IsChildOf(keyTable)) { top = h.point.y; break; }
         Bounds kb = BoundsOf(key.gameObject);
         key.position += new Vector3(p.x, top + 0.005f, p.z) - new Vector3(kb.center.x, kb.min.y, kb.center.z);
-        key.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0) * key.rotation;
+        key.rotation = Quaternion.Euler(0, GameRng.Range(0f, 360f), 0) * key.rotation;
     }
 
     GameObject MakeKeyObject()

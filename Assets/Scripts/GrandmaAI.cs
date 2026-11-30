@@ -146,6 +146,7 @@ public class GrandmaAI : MonoBehaviour
         if (GetComponent<Heartbeat>() == null) gameObject.AddComponent<Heartbeat>();   // 심장소리
         if (GetComponent<Footsteps>() == null) gameObject.AddComponent<Footsteps>();   // 발소리
         if (GetComponent<AmbientDrone>() == null) gameObject.AddComponent<AmbientDrone>();   // 화나기 전 배경 소리
+        if (GetComponent<GrandmaBody>() == null) gameObject.AddComponent<GrandmaBody>();     // 플레이어가 할머니 몸을 통과하지 못하게
         if (GetComponent<FloorLayer>() == null) gameObject.AddComponent<FloorLayer>();   // 2층에선 1층 전등 빛 안 받게
         agent = GetComponent<NavMeshAgent>();
         anim = GetComponentInChildren<Animator>();
@@ -199,6 +200,70 @@ public class GrandmaAI : MonoBehaviour
         EnterSleep();
     }
 
+    // ------------------------------------------------------------------ 멀티플레이
+    /// <summary>멀티 참가자 화면의 할머니: 스스로 생각하지 않고 방장이 보내는 위치 / 동작만 따라감</summary>
+    public bool IsPuppet { get; private set; }
+
+    public void BecomePuppet()
+    {
+        IsPuppet = true;
+        StopAllCoroutines();
+        if (agent != null) agent.enabled = false;
+    }
+
+    /// <summary>참가자 화면: 방장 할머니가 화났는지에 맞춰 모습 변경</summary>
+    public void SetAngryLook(bool angry)
+    {
+        if (angry == IsAngry) return;
+        if (angry) TransformToAngry(); else RevertToCalm();
+    }
+
+    /// <summary>참가자 화면: 방장 할머니가 나(참가자)를 잡음</summary>
+    public void CaughtByHost() => Caught();
+
+    /// <summary>참가자 화면: 방장 할머니가 깨어나는 컷신을 똑같이 보여 줌 (할머니 동작은 방장이 보내는 대로)</summary>
+    public void PlayWakeCutscene(bool seated)
+    {
+        if (!IsPuppet) return;
+        StartCoroutine(PuppetWakeCutscene(seated));
+    }
+
+    IEnumerator PuppetWakeCutscene(bool seated)
+    {
+        var players = FindObjectsByType<FirstPersonController>(FindObjectsSortMode.None);
+        foreach (var p in players) p.enabled = false;
+        var camGo = new GameObject("CutsceneCamera");
+        var cam = camGo.AddComponent<Camera>();
+        cam.depth = 50;
+        cam.nearClipPlane = 0.05f;
+        var urp = camGo.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+        urp.renderPostProcessing = true;
+        var houseLights = FlickerLights(true);
+        float standTime = seated ? standDuration : 0f;
+        float total = standTime + roarDuration;
+        for (float t = 0f; t < total; t += Time.deltaTime)
+        {
+            bool standing = t < standTime;
+            Vector3 fwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+            Vector3 camPos = transform.position + fwd * (standing ? 1.8f : 2.8f) + Vector3.up * (standing ? 1.2f : 1.5f);
+            if (!standing)
+            {
+                float r = t - standTime;
+                float shake = Mathf.Sin(r * 40f) * 0.03f * (1f - r / roarDuration);
+                camPos += cam.transform.right * shake + Vector3.up * shake;
+            }
+            cam.transform.position = camPos;
+            cam.transform.LookAt(head != null ? head.position : transform.position + Vector3.up * 1.3f);
+            yield return null;
+        }
+        foreach (var l in houseLights) l.color = new Color(1f, 0.75f, 0.65f);
+        Destroy(camGo);
+        foreach (var p in players) if (p != null && !p.IsDead && !HidingSpot.IsHidden(p)) p.enabled = true;
+    }
+
+    /// <summary>방금 DetectPlayer 가 찾은 대상이 상대(원격) 플레이어인지 (방장 화면)</summary>
+    bool detectedRemote;
+
     void LateUpdate()
     {
         LateUpdateRunTimes();
@@ -227,6 +292,7 @@ public class GrandmaAI : MonoBehaviour
     /// </summary>
     public void HitByEgg(bool headHit, Vector3 thrownFrom)
     {
+        if (IsPuppet) { if (headHit) PlayHurt(); GrandmaNetwork.Instance?.Forward(GrandmaNetwork.Ev.Egg, thrownFrom, 0f, headHit); return; }   // 멀티 참가자: 방장 할머니에게 전달
         if (GameOver) return;
         lastKnown = thrownFrom;
         if (headHit) PlayHurt();   // 얼굴에 맞으면 항상 신음 소리 (맞혔다는 걸 알 수 있게)
@@ -249,11 +315,13 @@ public class GrandmaAI : MonoBehaviour
     }
 
     /// <summary>곰덫이 닫힐 수 있는 상태 (걸어 다니는 중일 때만, 앉아 있을 땐 X)</summary>
-    public bool CanBeTrapped => !GameOver && agent.enabled && stunUntil <= 0f && Current != State.Sleeping && Current != State.Waking && Current != State.Attacking;
+    public bool CanBeTrapped => IsPuppet ? (!GameOver && GrandmaNetwork.Instance != null && GrandmaNetwork.Instance.HostCanBeTrapped)
+        : !GameOver && agent.enabled && stunUntil <= 0f && Current != State.Sleeping && Current != State.Waking && Current != State.Attacking;
 
     /// <summary>곰덫을 밟음 (BearTrap 이 호출): 달걀 얼굴 맞았을 때 신음 소리 + time 초 동안 못 움직임</summary>
     public void StepOnTrap(Vector3 trapPos, float time)
     {
+        if (IsPuppet) { PlayHurt(); GrandmaNetwork.Instance?.Forward(GrandmaNetwork.Ev.Trap, trapPos, time, false); return; }   // 멀티 참가자: 방장 할머니에게 전달
         if (GameOver) return;
         PlayHurt();
         if (testIdle || !agent.enabled) return;
@@ -303,6 +371,7 @@ public class GrandmaAI : MonoBehaviour
     /// </summary>
     public void HearNoise(Vector3 pos, float radius)
     {
+        if (IsPuppet) { GrandmaNetwork.Instance?.Forward(GrandmaNetwork.Ev.Noise, pos, radius, false); return; }   // 멀티 참가자: 방장 할머니에게 전달
         if (testIdle) return;
         if (GameOver || IsStunned) return;
         if (Current == State.Chasing || Current == State.Attacking || Current == State.Waking) return;
@@ -328,6 +397,7 @@ public class GrandmaAI : MonoBehaviour
     /// </summary>
     public void SearchArea(Vector3 center, float radius)
     {
+        if (IsPuppet) { GrandmaNetwork.Instance?.Forward(GrandmaNetwork.Ev.Search, center, radius, false); return; }   // 멀티 참가자: 방장 할머니에게 전달
         if (testIdle) return;
         if (GameOver || IsStunned || !IsAngry) return;
         if (Current == State.Chasing || Current == State.Attacking || Current == State.Waking || Current == State.Sleeping) return;
@@ -367,6 +437,7 @@ public class GrandmaAI : MonoBehaviour
     /// </summary>
     public void HearPlate(Vector3 pos, float radius)
     {
+        if (IsPuppet) { GrandmaNetwork.Instance?.Forward(GrandmaNetwork.Ev.Plate, pos, radius, false); return; }   // 멀티 참가자: 방장 할머니에게 전달
         if (testIdle) return;
         if (GameOver || IsStunned) return;
         if (Current == State.Chasing || Current == State.Attacking || Current == State.Waking) return;
@@ -432,6 +503,7 @@ public class GrandmaAI : MonoBehaviour
 
     public void HearMusic(MusicBox box)
     {
+        if (IsPuppet) { if (box != null) GrandmaNetwork.Instance?.Forward(GrandmaNetwork.Ev.Music, box.transform.position, 0f, false); return; }   // 멀티 참가자: 방장 할머니에게 전달
         if (testIdle) return;
         if (GameOver || box == null || IsStunned) return;
         if (Current == State.Chasing || Current == State.Attacking || Current == State.Waking) return;
@@ -605,6 +677,7 @@ public class GrandmaAI : MonoBehaviour
 
     void Update()
     {
+        if (IsPuppet) return;   // 멀티 참가자: GrandmaNetwork 가 방장이 보낸 대로 움직임
         if (GameOver) { if (!endingActive && agent.enabled) agent.isStopped = true; return; }
         if (testIdle)   // 테스트: 가만히 (의자에 앉아 있으면 흔들의자는 계속 따라감)
         {
@@ -890,6 +963,7 @@ public class GrandmaAI : MonoBehaviour
     /// <summary>플레이어가 숨었을 때 HidingSpot 이 호출. 숨는 걸 봤으면 바로 거기로 감</summary>
     public void OnPlayerHid(HidingSpot spot)
     {
+        if (IsPuppet) { if (spot != null) GrandmaNetwork.Instance?.Forward(GrandmaNetwork.Ev.Hid, spot.transform.position, 0f, false); return; }   // 멀티 참가자: 방장 할머니에게 전달
         if (IsAngry && agent.enabled && Time.time - lastSeenTime < 0.6f &&
             (Current == State.Chasing || Current == State.Searching || Current == State.CheckingSpot))
             BeginCheck(spot);
@@ -902,6 +976,7 @@ public class GrandmaAI : MonoBehaviour
 
     public void Alert(Vector3 position)
     {
+        if (IsPuppet) { GrandmaNetwork.Instance?.Forward(GrandmaNetwork.Ev.Alert, position, 0f, false); return; }   // 멀티 참가자: 방장 할머니에게 전달
         if (testIdle) return;
         lastKnown = position;
         if (IsAngry)
@@ -918,6 +993,7 @@ public class GrandmaAI : MonoBehaviour
     {
         Current = State.Waking;
         bool seated = !agent.enabled;
+        GrandmaNetwork.Instance?.SendWake(seated);   // 멀티: 참가자 화면에도 같은 컷신
         agent.enabled = false;
 
         // 플레이어 조작 정지
@@ -1029,9 +1105,30 @@ public class GrandmaAI : MonoBehaviour
         agent.isStopped = true;
         anim.CrossFadeInFixedTime("Attack", 0.1f);
         yield return new WaitForSeconds(attackDuration * 0.5f);
-        if (DetectPlayer(1f, true, out Vector3 pos, chasing: true) && Vector3.Distance(transform.position, pos) < attackRange + 0.4f)
+        // 참가자(원격)는 화면이 0.1초쯤 늦게 보이니까 잡는 범위를 살짝 줄여서 억울하지 않게
+        if (DetectPlayer(1f, true, out Vector3 pos, chasing: true)
+            && Vector3.Distance(transform.position, pos) < attackRange + (detectedRemote ? 0.15f : 0.4f))
         {
+            if (detectedRemote && GrandmaNetwork.Instance != null)
+            {
+                GrandmaNetwork.Instance.SendCaughtRemote();   // 참가자 화면에서 CAUGHT!
+                yield return new WaitForSeconds(attackDuration * 0.5f + 1.5f);
+                agent.isStopped = false;
+                anim.CrossFadeInFixedTime("Locomotion", 0.2f);
+                Current = State.Searching;
+                timer = searchTime;
+                yield break;
+            }
             Caught();
+            if (PlayerNetSync.Active)   // 멀티: 한 명 잡아도 남은 사람을 계속 쫓음
+            {
+                yield return new WaitForSeconds(attackDuration * 0.5f + 1.5f);
+                if (GameOver) yield break;
+                agent.isStopped = false;
+                anim.CrossFadeInFixedTime("Locomotion", 0.2f);
+                Current = State.Searching;
+                timer = searchTime;
+            }
             yield break;
         }
         yield return new WaitForSeconds(attackDuration * 0.5f);
@@ -1043,6 +1140,7 @@ public class GrandmaAI : MonoBehaviour
     void Caught()
     {
         if (GameOver) return;
+        if (PlayerNetSync.Active) { CaughtMulti(); return; }
         GameOver = true;
         CameraShake.Shake(1f, 0.5f);   // 지팡이에 맞아서 CAUGHT! 뜨는 순간 화면이 잠깐 크게 흔들림
         foreach (var p in FindObjectsByType<FirstPersonController>(FindObjectsSortMode.None)) p.Die();   // 쓰러지는 동작 + 조작 끄기
@@ -1061,6 +1159,31 @@ public class GrandmaAI : MonoBehaviour
         StartCoroutine(Reload());
     }
 
+    // 멀티: 잡힌 사람만 쓰러지고 CAUGHT! → 잠시 뒤 친구 관전. 둘 다 잡히면 MultiplayerGame 이 GAME OVER
+    void CaughtMulti()
+    {
+        FirstPersonController me = null;
+        foreach (var p in FindObjectsByType<FirstPersonController>(FindObjectsSortMode.None)) if (!p.IsDead) me = p;
+        if (me == null) return;
+        CameraShake.Shake(1f, 0.5f);
+        me.Die();
+        if (Inventory.Instance != null) Inventory.Instance.ScatterAll();   // 가진 아이템을 잡힌 자리에 흩뿌림
+        var c = new GameObject("CaughtCanvas", typeof(Canvas), typeof(CanvasScaler)).GetComponent<Canvas>();
+        c.renderMode = RenderMode.ScreenSpaceOverlay; c.sortingOrder = 300;
+        var bg = new GameObject("BG", typeof(RectTransform), typeof(Image));
+        bg.transform.SetParent(c.transform, false);
+        var br = bg.GetComponent<RectTransform>(); br.anchorMin = Vector2.zero; br.anchorMax = Vector2.one;
+        bg.GetComponent<Image>().color = new Color(0.25f, 0f, 0f, 0.7f);
+        var txt = new GameObject("Text", typeof(RectTransform), typeof(Text));
+        txt.transform.SetParent(c.transform, false);
+        var tr = txt.GetComponent<RectTransform>(); tr.anchorMin = Vector2.zero; tr.anchorMax = Vector2.one;
+        var t = txt.GetComponent<Text>();
+        t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        t.text = "CAUGHT!"; t.fontSize = 90; t.alignment = TextAnchor.MiddleCenter; t.color = Color.white;
+        Destroy(c.gameObject, caughtShowTime);
+        MultiplayerGame.OnLocalCaught(caughtShowTime);
+    }
+
     IEnumerator Reload()
     {
         // CAUGHT! 를 잠깐 보여준 뒤 GAME OVER (CONTINUE? YES / NO) 화면
@@ -1072,10 +1195,12 @@ public class GrandmaAI : MonoBehaviour
     bool DetectPlayer(float hearingScale, bool canSee, out Vector3 pos, bool chasing = false, float viewScale = 1f)
     {
         pos = Vector3.zero;
+        detectedRemote = false;
         Vector3 eye = head != null ? head.position : transform.position + Vector3.up * 1.4f;
         foreach (var p in FindObjectsByType<FirstPersonController>(FindObjectsSortMode.None))
         {
             if (HidingSpot.IsHidden(p)) continue;   // 숨어 있으면 안 보이고 안 들림
+            if (p.IsDead) continue;                 // 멀티: 이미 잡힌 사람은 무시하고 다른 사람을 쫓음
             Vector3 target = p.cameraRoot != null ? p.cameraRoot.position : p.transform.position + Vector3.up;
             float dist = Vector3.Distance(eye, target);
             bool clear = HasLineOfSight(eye, target, p.transform);
@@ -1100,6 +1225,29 @@ public class GrandmaAI : MonoBehaviour
                 float scale = slow ? hearingScale : 1f;   // 자고 있을 때 줄어드는 건 살금살금만
                 if (!clear) noise = (p.IsRunning && !calmRun) ? runWallNoise : noise * wallDamping;
                 if (dist < noise * scale) { pos = p.transform.position; return true; }
+            }
+        }
+        // 멀티: 상대(원격) 플레이어도 똑같이 보고 들음 (방장 화면에서만)
+        var r = PlayerNetSync.RemoteTarget;
+        if (r != null && r.visible && !r.hidden && !r.dead)
+        {
+            Vector3 target = r.root.position + Vector3.up * r.eyeHeight;
+            float dist = Vector3.Distance(eye, target);
+            bool clear = HasLineOfSight(eye, target, r.root);
+            if (canSee && dist < viewDistance * viewScale * (chasing ? 1.5f : 1f) && clear)
+            {
+                float ang = Vector3.Angle(transform.forward, target - eye);
+                if (ang < viewAngle || chasing) { pos = r.root.position; lastSeenTime = Time.time; detectedRemote = true; return true; }
+            }
+            if (r.speed > 0.05f && !MusicBox.AnyPlaying)
+            {
+                if (r.running && r.runTime >= runAlertTime) { pos = r.root.position; detectedRemote = true; return true; }
+                bool calmRun = r.running && !IsAngry;
+                bool slow = r.crouching || r.speed <= r.slowSpeed + 0.01f;
+                float noise = calmRun ? walkNoise : r.running ? runNoise : r.crouching ? crouchNoise : slow ? slowNoise : walkNoise;
+                float scale = slow ? hearingScale : 1f;
+                if (!clear) noise = (r.running && !calmRun) ? runWallNoise : noise * wallDamping;
+                if (dist < noise * scale) { pos = r.root.position; detectedRemote = true; return true; }
             }
         }
         return false;

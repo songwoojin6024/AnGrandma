@@ -121,6 +121,29 @@ public class HeldItem : MonoBehaviour
     public Transform LeftView => leftViewObj != null && leftViewObj.activeInHierarchy ? leftViewObj.transform : null;
 
     /// <summary>주운 아이템의 겉모습을 복사해 둠 (아이템 종류마다 한 번)</summary>
+    /// <summary>멀티: 상대가 던진 달걀 / 접시를 내 화면에 보여 줌 (할머니 판정은 던진 사람 쪽이 함)</summary>
+    public static void SpawnCosmeticThrow(bool plate, Vector3 start, Vector3 velocity)
+    {
+        string id = plate ? PlateProjectile.ItemId : "egg";
+        if (!templates.TryGetValue(id, out var tpl) || tpl == null) return;
+        var go = Instantiate(tpl);
+        go.name = plate ? "RemotePlate" : "RemoteEgg";
+        go.SetActive(true);
+        go.transform.position = start;
+        if (plate)
+        {
+            go.transform.rotation = Quaternion.identity;
+            var p = go.AddComponent<PlateProjectile>();
+            p.velocity = velocity; p.cosmetic = true;
+        }
+        else
+        {
+            var p = go.AddComponent<EggProjectile>();
+            p.velocity = velocity; p.cosmetic = true;
+            p.gravity = FindFirstObjectByType<HeldItem>() is HeldItem h ? h.throwGravity : 2.5f;
+        }
+    }
+
     /// <summary>주울 때 복사해 둔 모양 (가방에서 내려놓을 때 씀)</summary>
     public static GameObject GetTemplate(string id) => id != null && templates.TryGetValue(id, out var t) ? t : null;
 
@@ -208,6 +231,7 @@ public class HeldItem : MonoBehaviour
         var p = plate.AddComponent<PlateProjectile>();
         p.velocity = dir * 12f + Vector3.up * 1.5f;
         p.owner = transform;
+        WorldSync.Thrown(WorldSync.ThrowKind.Plate, start, p.velocity, null);   // 멀티: 상대 화면에도 날아감
         Inventory.Instance.Remove(PlateProjectile.ItemId);
         PlaySwish();
     }
@@ -224,7 +248,24 @@ public class HeldItem : MonoBehaviour
         lastThrow = Time.time;
         Vector3 start = viewObj != null && viewObj.activeInHierarchy ? viewObj.transform.position
                       : handObj != null ? handObj.transform.position : cam.position + cam.forward * 0.4f;
-        if (BearTrap.Throw(start, cam.forward, transform) == null) return;
+        // 조준점이 가리키는 바닥에 떨어지게 (너무 멀면 6m 까지, 벽을 보고 있으면 벽 앞 바닥)
+        Vector3 aim = cam.position + cam.forward * 6f;
+        bool got = false; RaycastHit best = default;
+        foreach (var h in Physics.RaycastAll(cam.position, cam.forward, 8f, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (h.collider.transform.IsChildOf(transform)) continue;
+            if (!got || h.distance < best.distance) { best = h; got = true; }
+        }
+        if (got) aim = best.normal.y > 0.6f ? best.point : best.point + best.normal * 0.25f;
+        Vector3 flatDir = Vector3.ProjectOnPlane(aim - transform.position, Vector3.up);
+        if (flatDir.magnitude > 6f) aim = transform.position + flatDir.normalized * 6f + Vector3.up * (aim.y - transform.position.y);
+        if (flatDir.magnitude < 0.6f) aim = transform.position + Vector3.ProjectOnPlane(cam.forward, Vector3.up).normalized * 0.6f + Vector3.up * 0.5f;
+        if (!(got && best.normal.y > 0.6f) && Physics.Raycast(aim + Vector3.up * 0.3f, Vector3.down, out RaycastHit floor, 6f, ~0, QueryTriggerInteraction.Ignore))
+            aim = floor.point;   // 벽 / 허공을 보고 있으면 그 아래 바닥
+        Vector3 vel = BearTrap.VelocityTo(start, aim);
+        var trap = BearTrap.Throw(start, vel, transform);
+        if (trap == null) return;
+        WorldSync.Thrown(WorldSync.ThrowKind.Trap, start, vel, trap);   // 멀티: 상대 화면에도 덫
         Inventory.Instance.Remove(BearTrap.ItemId);
         PlaySwish();
     }
@@ -267,6 +308,7 @@ public class HeldItem : MonoBehaviour
         p.velocity = dir * throwSpeed;
         p.gravity = throwGravity;
         p.owner = transform;
+        WorldSync.Thrown(WorldSync.ThrowKind.Egg, start, p.velocity, null);   // 멀티: 상대 화면에도 날아감
 
         Inventory.Instance.Remove("egg");
 
