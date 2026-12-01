@@ -23,6 +23,8 @@ public class GameSetup : MonoBehaviour
     [Tooltip("판자로 막힌 방 안에 숨길 열쇠 자리 (Both Keys On Table 을 끄면 두 번째 열쇠가 여기에)")]
     public Transform lockedRoomKeySpot;
     public float caneLength = 0.9f;
+    [Tooltip("침대 / 장롱 옆에 기댄 지팡이의 손잡이가 아래로 가 있으면 체크")]
+    public bool flipLeaningCane = false;
     [Tooltip("손전등을 1층 서랍 / 수납장 중 랜덤 한 곳에 숨김 (F 로 켜고 끔)")]
     public bool spawnFlashlight = true;
     [Tooltip("손전등 모델 (Models/Flashlight/vintage_flashlight.glb). 비우면 간단한 도형 손전등")]
@@ -555,25 +557,94 @@ public class GameSetup : MonoBehaviour
         item.SetParent(furniture, true);
     }
 
+    // 지팡이 놓을 자리 하나 (침대 위에 눕히기 / 침대·장롱 옆에 비스듬히 기대기)
+    struct CaneSpot { public Vector3 pos, dir, outward; public bool lean; public Transform furniture; }
+
     void PlaceCanes()
     {
         if (caneModel == null) { Debug.LogWarning("[GameSetup] 지팡이 모델이 비어 있음"); return; }
-        // 후보: 침대 위 (매트리스 윗면)
-        var spots = new List<(Vector3 pos, Vector3 along)>();
+        // 후보: 모든 침대 (위에 눕히기 + 옆에 기대기), 모든 장롱 (옆에 기대기)
+        var spots = new List<CaneSpot>();
         foreach (var hs in WorldSync.Sorted<HidingSpot>())
         {
-            if (hs.kind != HidingSpot.Kind.UnderBed) continue;
+            if (hs.kind == HidingSpot.Kind.UnderTable) continue;
             var rs = hs.GetComponentsInChildren<Renderer>();
             if (rs.Length == 0) continue;
             Bounds b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
-            Vector3 from = new Vector3(b.center.x, b.max.y + 0.5f, b.center.z);
-            if (Physics.Raycast(from, Vector3.down, out RaycastHit hit, 3f)) spots.Add((hit.point, b.size.x > b.size.z ? Vector3.right : Vector3.forward));
+            if (hs.kind == HidingSpot.Kind.UnderBed)
+            {
+                Vector3 from = new Vector3(b.center.x, b.max.y + 0.5f, b.center.z);
+                if (Physics.Raycast(from, Vector3.down, out RaycastHit hit, 3f))
+                    spots.Add(new CaneSpot { pos = hit.point, dir = b.size.x > b.size.z ? Vector3.right : Vector3.forward, furniture = hs.transform });
+            }
+            AddLeanSpots(hs.transform, b, spots);
         }
+        if (spots.Count == 0) { Debug.LogWarning("[GameSetup] 지팡이 놓을 곳이 없음"); return; }
         spots = spots.OrderBy(_ => GameRng.Value).ToList();
-        if (spots.Count == 0) { Debug.LogWarning("[GameSetup] 지팡이 놓을 침대가 없음"); return; }
-        int realIdx = GameRng.Range(0, Mathf.Min(2, spots.Count));
-        for (int i = 0; i < Mathf.Min(2, spots.Count); i++)
-            MakeCane(spots[i].pos, spots[i].along, i == realIdx);
+        // 진짜 / 가짜는 서로 다른 가구에
+        var chosen = new List<CaneSpot> { spots[0] };
+        foreach (var sp in spots) if (sp.furniture != chosen[0].furniture) { chosen.Add(sp); break; }
+        int realIdx = GameRng.Range(0, chosen.Count);
+        for (int i = 0; i < chosen.Count; i++)
+        {
+            if (chosen[i].lean) MakeCaneLeaning(chosen[i].pos, chosen[i].dir, chosen[i].outward, i == realIdx);
+            else MakeCane(chosen[i].pos, chosen[i].dir, i == realIdx);
+        }
+    }
+
+    // 가구 네 옆면에 비스듬히 기댈 자리 찾기 (벽 / 다른 가구에 박히는 자리는 뺌)
+    void AddLeanSpots(Transform furniture, Bounds b, List<CaneSpot> spots)
+    {
+        var sides = new[] { Vector3.right, Vector3.left, Vector3.forward, Vector3.back };
+        foreach (var n in sides)
+        {
+            Vector3 along = new Vector3(n.z, 0f, -n.x);
+            float half = Mathf.Abs(Vector3.Dot(b.extents, new Vector3(Mathf.Abs(along.x), 0f, Mathf.Abs(along.z))));
+            float faceOff = Mathf.Abs(Vector3.Dot(b.extents, new Vector3(Mathf.Abs(n.x), 0f, Mathf.Abs(n.z))));
+            foreach (float t in new[] { 0.3f, -0.3f, 0f })
+            {
+                Vector3 face = new Vector3(b.center.x, 0f, b.center.z) + n * faceOff + along * (half * t);
+                // 바닥 높이 (가구 바로 바깥)
+                Vector3 probe = face + n * 0.35f;
+                if (!Physics.Raycast(new Vector3(probe.x, b.min.y + 1.0f, probe.z), Vector3.down, out RaycastHit floor, 2f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                if (floor.collider.transform.IsChildOf(furniture) || floor.collider.GetComponent<Terrain>() != null) continue;
+                float floorY = floor.point.y;
+                // 가구 옆면 바로 안쪽의 윗면 높이 (침대면 매트리스, 장롱이면 꼭대기)
+                Vector3 inside = face - n * 0.12f;
+                float topY = b.max.y;
+                foreach (var h in Physics.RaycastAll(new Vector3(inside.x, b.max.y + 0.3f, inside.z), Vector3.down, b.size.y + 0.6f, ~0, QueryTriggerInteraction.Ignore))
+                    if (h.collider.transform.IsChildOf(furniture)) { topY = h.point.y; break; }
+                float height = topY - floorY;
+                if (height < 0.3f) continue;
+
+                Vector3 basePos, dir;
+                float tallTop = caneLength * Mathf.Cos(20f * Mathf.Deg2Rad);
+                if (height >= tallTop)
+                {
+                    // 키 큰 가구 (장롱): 지팡이 끝이 옆면에 닿게 약 20도 기울임
+                    float baseDist = caneLength * Mathf.Sin(20f * Mathf.Deg2Rad);
+                    basePos = new Vector3(face.x, floorY, face.z) + n * (baseDist + 0.03f);
+                    dir = (Vector3.up * Mathf.Cos(20f * Mathf.Deg2Rad) - n * Mathf.Sin(20f * Mathf.Deg2Rad)).normalized;
+                }
+                else
+                {
+                    // 낮은 가구 (침대): 모서리에 걸쳐 약 32도 기울임 (손잡이는 침대 위쪽으로)
+                    Vector3 edge = new Vector3(face.x, topY, face.z);
+                    basePos = new Vector3(face.x, floorY, face.z) + n * (height * Mathf.Tan(32f * Mathf.Deg2Rad) + 0.03f);
+                    dir = (edge - basePos).normalized;
+                }
+                // 지팡이가 지나갈 자리에 벽 / 다른 물건이 있으면 안 됨 (기대는 가구 자신은 괜찮음)
+                Vector3 p0 = basePos + dir * 0.06f, p1 = basePos + dir * (caneLength - 0.03f);
+                bool blocked = false;
+                foreach (var c in Physics.OverlapCapsule(p0, p1, 0.05f, ~0, QueryTriggerInteraction.Ignore))
+                    if (!c.transform.IsChildOf(furniture) && c != floor.collider) { blocked = true; break; }
+                if (blocked) continue;
+                // 바깥쪽(기대는 반대편)도 조금 비어 있어야 함 (벽에 딱 붙은 쪽 제외)
+                if (Physics.Raycast(basePos + Vector3.up * 0.3f, n, 0.25f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                spots.Add(new CaneSpot { pos = basePos, dir = dir, outward = n, lean = true, furniture = furniture });
+                break;   // 한 면에 한 자리
+            }
+        }
     }
 
     // 책상 윗면에 나란히 올려놓기 (위에서 아래로 쏴서 실제 윗면 높이를 찾음)
@@ -660,6 +731,35 @@ public class GameSetup : MonoBehaviour
         var pick = root.AddComponent<ItemPickup>();
         pick.itemId = real ? "cane_real" : "cane_fake";
         pick.displayName = "Old Cane";   // 진짜/가짜는 겉으로 구분 안 됨
+        pick.icon = "Icon_Cane";
+        pick.alertsGrandma = true;
+    }
+
+    // 비스듬히 기댄 지팡이 (모델의 +Z 쪽이 손잡이 → 손잡이가 위로)
+    void MakeCaneLeaning(Vector3 basePos, Vector3 dir, Vector3 outward, bool real)
+    {
+        var root = new GameObject(real ? "Cane_Real" : "Cane_Fake");
+        var model = Instantiate(caneModel, root.transform);
+        model.transform.localPosition = Vector3.zero;
+        model.transform.localRotation = Quaternion.identity;
+        Bounds b = BoundsOf(model);
+        // 모델의 긴 축(보통 +Z 쪽이 손잡이)을 root 의 +Z(= 기대는 방향, 위쪽)에 맞춤. 거꾸로면 Inspector 에서 flipLeaningCane 체크
+        Vector3 la = b.size.z >= b.size.x && b.size.z >= b.size.y ? Vector3.forward : b.size.x >= b.size.y ? Vector3.right : Vector3.up;
+        model.transform.localRotation = Quaternion.FromToRotation(flipLeaningCane ? -la : la, Vector3.forward);
+        b = BoundsOf(model);
+        float len = Mathf.Max(b.size.x, b.size.y, b.size.z);
+        model.transform.localScale *= caneLength / Mathf.Max(0.01f, len);
+        b = BoundsOf(model);
+        model.transform.localPosition = -b.center;   // 지팡이 가운데를 root 위치에
+        b = BoundsOf(model);
+        Vector3 size = b.size;
+        root.transform.SetPositionAndRotation(basePos + dir * (caneLength * 0.5f), Quaternion.LookRotation(dir, outward));
+        var col = root.AddComponent<BoxCollider>();
+        col.center = Vector3.zero;
+        col.size = size + Vector3.one * 0.06f;
+        var pick = root.AddComponent<ItemPickup>();
+        pick.itemId = real ? "cane_real" : "cane_fake";
+        pick.displayName = "Old Cane";
         pick.icon = "Icon_Cane";
         pick.alertsGrandma = true;
     }
