@@ -105,6 +105,7 @@ public class Inventory : MonoBehaviour
     {
         IsOpen = open;
         bagRoot.SetActive(open);
+        if (tipRoot != null && !open) tipRoot.SetActive(false);
         picked = -1;
         FirstPersonController.SetCursorLocked(!open);   // 열면 마우스 커서로 클릭
         Refresh();
@@ -117,6 +118,7 @@ public class Inventory : MonoBehaviour
         if (mouse == null) return;
         Vector2 pos = mouse.position.ReadValue();
         UpdateCarry(pos);
+        UpdateTooltip(pos);
         bool left = mouse.leftButton.wasPressedThisFrame, right = mouse.rightButton.wasPressedThisFrame;
         if (!left && !right) return;
         int hit = -1;
@@ -457,6 +459,7 @@ public class Inventory : MonoBehaviour
         carryCount = MakeText(carry.transform, "", 28, new Color(1f, 0.92f, 0.7f), TextAnchor.LowerRight);
         var ccr = carryCount.rectTransform; ccr.anchorMin = Vector2.zero; ccr.anchorMax = Vector2.one; ccr.offsetMin = new Vector2(0, -6); ccr.offsetMax = new Vector2(10, 0);
         carry.SetActive(false);
+        BuildTooltip(canvasGo.transform);
 
         // ---- 항상 보이는 단축 칸 (화면 왼쪽 아래, 숫자 1~6) — 오른쪽 아래는 스태미나 바
         var bar = new GameObject("Hotbar", typeof(RectTransform));
@@ -527,6 +530,70 @@ public class Inventory : MonoBehaviour
         }
         tex.Apply();
         return tex;
+    }
+
+    // ------------------------------------------------------------------ 툴팁 (가방에서 아이템 위에 마우스를 올리면 이름 + 사용법)
+    GameObject tipRoot;
+    RectTransform tipRect, tipCanvas;
+    Text tipName, tipBody;
+    const float TipWidth = 430f;
+
+    void BuildTooltip(Transform canvas)
+    {
+        tipCanvas = canvas as RectTransform;
+        tipRoot = new GameObject("ItemTooltip", typeof(RectTransform), typeof(Image));
+        tipRoot.transform.SetParent(canvas, false);
+        tipRect = tipRoot.GetComponent<RectTransform>();
+        tipRect.anchorMin = tipRect.anchorMax = new Vector2(0.5f, 0.5f);
+        tipRect.pivot = new Vector2(0f, 1f);
+        var bg = tipRoot.GetComponent<Image>();
+        bg.color = new Color(0.07f, 0.05f, 0.04f, 0.93f);
+        bg.raycastTarget = false;
+        tipRoot.AddComponent<Outline>().effectColor = new Color(0.6f, 0.45f, 0.25f, 0.8f);
+
+        tipName = MakeText(tipRoot.transform, "", 27, new Color(1f, 0.85f, 0.55f), TextAnchor.UpperLeft);
+        var nr = tipName.rectTransform; nr.anchorMin = nr.anchorMax = new Vector2(0f, 1f); nr.pivot = new Vector2(0f, 1f);
+        nr.anchoredPosition = new Vector2(16, -12); nr.sizeDelta = new Vector2(TipWidth - 32, 36);
+        tipName.fontStyle = FontStyle.Bold;
+
+        tipBody = MakeText(tipRoot.transform, "", 21, new Color(0.9f, 0.84f, 0.72f), TextAnchor.UpperLeft);
+        var br = tipBody.rectTransform; br.anchorMin = br.anchorMax = new Vector2(0f, 1f); br.pivot = new Vector2(0f, 1f);
+        br.anchoredPosition = new Vector2(16, -52);
+        tipBody.horizontalOverflow = HorizontalWrapMode.Wrap;
+        tipBody.verticalOverflow = VerticalWrapMode.Overflow;
+        tipRoot.SetActive(false);
+    }
+
+    void UpdateTooltip(Vector2 screenPos)
+    {
+        if (tipRoot == null) return;
+        int hover = -1;
+        for (int i = 0; i < slotFrames.Count; i++)
+            if (RectTransformUtility.RectangleContainsScreenPoint(slotFrames[i].rectTransform, screenPos, null)) { hover = i; break; }
+        bool show = IsOpen && picked < 0 && hover >= 0 && items[hover] != null;
+        if (tipRoot.activeSelf != show) tipRoot.SetActive(show);
+        if (!show) return;
+
+        var it = items[hover];
+        var data = ItemDatabase.Get(it.id);   // ScriptableObject 데이터 (없으면 아이템에 적힌 설명)
+        tipName.text = data != null && !string.IsNullOrEmpty(data.displayName) ? data.displayName : it.displayName;
+        tipBody.text = data != null && !string.IsNullOrEmpty(data.usage) ? data.usage : it.description;
+
+        // 글 길이에 맞춰 상자 높이
+        float bodyW = TipWidth - 32f;
+        var settings = tipBody.GetGenerationSettings(new Vector2(bodyW, 0f));
+        float bodyH = tipBody.cachedTextGeneratorForLayout.GetPreferredHeight(tipBody.text, settings) / tipBody.pixelsPerUnit;
+        tipBody.rectTransform.sizeDelta = new Vector2(bodyW, bodyH);
+        tipRect.sizeDelta = new Vector2(TipWidth, 52f + bodyH + 16f);
+
+        // 마우스 오른쪽 아래에 (화면 밖으로 나가면 반대쪽으로)
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(tipCanvas, screenPos, null, out var local);
+        Vector2 half = tipCanvas.rect.size * 0.5f;
+        Vector2 p = local + new Vector2(22f, -22f);
+        if (p.x + tipRect.sizeDelta.x > half.x) p.x = local.x - 22f - tipRect.sizeDelta.x;
+        if (p.y - tipRect.sizeDelta.y < -half.y) p.y = local.y + 22f + tipRect.sizeDelta.y;
+        tipRect.anchoredPosition = p;
+        tipRect.SetAsLastSibling();
     }
 
     Text MakeText(Transform parent, string s, int size, Color c, TextAnchor anchor)

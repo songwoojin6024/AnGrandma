@@ -48,6 +48,35 @@ public class GameOverScreen : MonoBehaviour
             new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
         Build();
         StartCoroutine(Appear());
+        StartCoroutine(PlayMusicBoxSong());
+    }
+
+    [Header("GAME OVER 음악 (오르골 노래)")]
+    public string musicPath = "Audio/spencer_y.k._-_witchs_dancing_doll";
+    [Range(0f, 1f)] public float musicVolume = 0.25f;
+
+    // GAME OVER 가 뜨면 오르골 노래가 천천히 깔림 (솔로 / 멀티 공통)
+    IEnumerator PlayMusicBoxSong()
+    {
+        var clip = Resources.Load<AudioClip>(musicPath);
+        if (clip == null) yield break;
+        // 집 안에서 켜져 있던 오르골은 꺼서 노래가 겹치지 않게
+        foreach (var box in FindObjectsByType<MusicBox>(FindObjectsSortMode.None))
+            if (box != null && box.IsPlaying) box.TurnOff();
+        var src = gameObject.AddComponent<AudioSource>();
+        src.clip = clip;
+        src.loop = true;
+        src.spatialBlend = 0f;
+        src.ignoreListenerPause = true;
+        src.volume = 0f;
+        src.Play();
+        for (float t = 0f; t < 2.5f; t += Time.unscaledDeltaTime)
+        {
+            if (src == null) yield break;
+            src.volume = Mathf.Lerp(0f, musicVolume, t / 2.5f);
+            yield return null;
+        }
+        if (src != null) src.volume = musicVolume;
     }
 
     IEnumerator Appear()

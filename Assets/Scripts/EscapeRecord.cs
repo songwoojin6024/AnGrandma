@@ -12,6 +12,19 @@ public static class EscapeRecord
     /// <summary>지금 판이 멀티플레이인지 (멀티를 만들면 시작할 때 true 로)</summary>
     public static bool IsMultiplayer;
 
+    /// <summary>멀티로 시작했다가 친구가 나가서 혼자 계속하는 판 (탈출하면 멀티 기록으로 남김). 다음 씬을 불러오면 꺼짐</summary>
+    public static bool CountAsMulti;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void Init()
+    {
+        CountAsMulti = false;
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    static void OnSceneLoaded(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m) => CountAsMulti = false;
+
     static string Key(bool multi) => multi ? MultiKey : SoloKey;
 
     /// <summary>최고 기록 (초). 기록이 없으면 -1</summary>
@@ -21,9 +34,10 @@ public static class EscapeRecord
     public static bool Submit(float seconds)
     {
         if (seconds <= 0f) return false;
-        float best = Best(IsMultiplayer);
+        bool multi = IsMultiplayer || CountAsMulti;
+        float best = Best(multi);
         if (best > 0f && seconds >= best) return false;
-        PlayerPrefs.SetFloat(Key(IsMultiplayer), seconds);
+        PlayerPrefs.SetFloat(Key(multi), seconds);
         PlayerPrefs.Save();
         return true;
     }

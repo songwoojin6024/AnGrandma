@@ -33817,7 +33817,7 @@ MonoBehaviour:
   chaseSpeed: 3.4
   attackRange: 1.3
   searchTime: 8
-  testIdle: 0
+  testIdle: 1
   runNoise: 12
   walkNoise: 8
   slowNoise: 1.5
@@ -33841,6 +33841,7 @@ MonoBehaviour:
   noiseCleanTime: 3
   noisePatrolPoints: 3
   noisePatrolRadius: 5
+  closeGrabDistance: 2.2
   showHearingRange: 1
 --- !u!195 &559913808
 NavMeshAgent:

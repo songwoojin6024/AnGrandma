@@ -927,15 +927,16 @@ public class GrandmaAI : MonoBehaviour
         float getUpAt = bed ? kneelDuration + bedLookTime : float.MaxValue;
         float total = bed ? getUpAt + kneelDuration * 0.8f : hideCheckTime;
 
-        if (checkElapsed >= catchAt && checkSpot.Occupant != null)
+        var remoteInfo = PlayerNetSync.RemoteTarget;
+        bool remoteHere = remoteInfo != null && remoteInfo.hidden && !remoteInfo.dead && remoteInfo.spot == checkSpot;   // 멀티: 친구가 여기 숨어 있음
+        if (checkElapsed >= catchAt && (checkSpot.Occupant != null || remoteHere))
         {
             // 찾았다!
-            checkSpot.ExitImmediate();
+            bool localHere = checkSpot.Occupant != null;
+            if (localHere) checkSpot.ExitImmediate();
             kneeling = false;
             EndCheck();
-            Current = State.Attacking;
-            anim.CrossFadeInFixedTime("Attack", 0.1f);
-            Caught();
+            StartCoroutine(SpotCatchRoutine(!localHere));
             return;
         }
         if (bed && !gettingUp && checkElapsed >= getUpAt)
@@ -949,6 +950,23 @@ public class GrandmaAI : MonoBehaviour
             Current = State.Searching;
             agent.SetDestination(RandomPointNear(transform.position, 4f));
         }
+    }
+
+    // 숨은 곳에서 찾아서 잡음. 멀티는 잡은 뒤 남은 사람을 계속 찾음 (멈추지 않게)
+    IEnumerator SpotCatchRoutine(bool remote)
+    {
+        Current = State.Attacking;
+        agent.isStopped = true;
+        anim.CrossFadeInFixedTime("Attack", 0.1f);
+        if (remote && GrandmaNetwork.Instance != null) GrandmaNetwork.Instance.SendCaughtRemote();
+        else Caught();
+        if (!PlayerNetSync.Active) yield break;
+        yield return new WaitForSeconds(attackDuration + 1.5f);
+        if (GameOver) yield break;
+        agent.isStopped = false;
+        anim.CrossFadeInFixedTime("Locomotion", 0.2f);
+        Current = State.Searching;
+        timer = searchTime;
     }
 
     void EndCheck()
@@ -1166,6 +1184,8 @@ public class GrandmaAI : MonoBehaviour
         foreach (var p in FindObjectsByType<FirstPersonController>(FindObjectsSortMode.None)) if (!p.IsDead) me = p;
         if (me == null) return;
         CameraShake.Shake(1f, 0.5f);
+        var spot = HidingSpot.Find(me);
+        if (spot != null) spot.ExitImmediate();   // 숨어 있다가 잡히면 밖으로 꺼내짐
         me.Die();
         if (Inventory.Instance != null) Inventory.Instance.ScatterAll();   // 가진 아이템을 잡힌 자리에 흩뿌림
         var c = new GameObject("CaughtCanvas", typeof(Canvas), typeof(CanvasScaler)).GetComponent<Canvas>();
@@ -1192,11 +1212,29 @@ public class GrandmaAI : MonoBehaviour
     }
 
     // ------------------------------------------------------------------ 감지
+    // 멀티: 두 사람이 동시에 걸리면 누구를 쫓을지
+    //   바로 앞(closeGrabDistance 안)에 있는 사람 → 진짜 지팡이 가진 사람 → (쫓는 중이면) 지금 쫓던 사람 → 눈에 보이는 사람 → 더 가까운 사람
+    [Tooltip("멀티: 이 거리 안에 있는 사람은 다른 사람보다 먼저 노림 (m)")]
+    public float closeGrabDistance = 2.2f;
+    struct Cand { public bool seen, remote, cane; public Vector3 pos; public float dist; }
+    bool lastTargetRemote;
+
+    bool Better(Cand c, Cand b, bool chasing)
+    {
+        bool cNear = c.dist < closeGrabDistance, bNear = b.dist < closeGrabDistance;
+        if (cNear != bNear) return cNear;          // 바로 앞에 있는 사람은 먼저 잡음
+        if (c.cane != b.cane) return c.cane;
+        if (chasing && c.remote != b.remote) return c.remote == lastTargetRemote;
+        if (c.seen != b.seen) return c.seen;
+        return c.dist < b.dist;
+    }
+
     bool DetectPlayer(float hearingScale, bool canSee, out Vector3 pos, bool chasing = false, float viewScale = 1f)
     {
         pos = Vector3.zero;
         detectedRemote = false;
         Vector3 eye = head != null ? head.position : transform.position + Vector3.up * 1.4f;
+        Cand best = default; bool any = false;
         foreach (var p in FindObjectsByType<FirstPersonController>(FindObjectsSortMode.None))
         {
             if (HidingSpot.IsHidden(p)) continue;   // 숨어 있으면 안 보이고 안 들림
@@ -1204,28 +1242,36 @@ public class GrandmaAI : MonoBehaviour
             Vector3 target = p.cameraRoot != null ? p.cameraRoot.position : p.transform.position + Vector3.up;
             float dist = Vector3.Distance(eye, target);
             bool clear = HasLineOfSight(eye, target, p.transform);
+            bool found = false, seen = false;
 
             // 시야
             if (canSee && dist < viewDistance * viewScale * (chasing ? 1.5f : 1f) && clear)
             {
                 float ang = Vector3.Angle(transform.forward, target - eye);
-                if (ang < viewAngle || chasing) { pos = p.transform.position; lastSeenTime = Time.time; return true; }
+                if (ang < viewAngle || chasing) { found = true; seen = true; }
             }
 
             // 발소리 (오르골이 켜져 있으면 음악 때문에 못 들음)
-            if (p.enabled && p.CurrentSpeed > 0.05f && !MusicBox.AnyPlaying)
+            if (!found && p.enabled && p.CurrentSpeed > 0.05f && !MusicBox.AnyPlaying)
             {
                 // runAlertTime 초 이상 계속 뛰면 집 안 어디서든 바로 들킴 (화나기 전/후 모두)
-                if (p.IsRunning && RunTime(p) >= runAlertTime) { pos = p.transform.position; return true; }
-                // 화나기 전엔 그 시간 전까지 걷는 소리만큼만 들림. 화난 뒤엔 뛰는 순간 runNoise 거리
-                bool calmRun = p.IsRunning && !IsAngry;
-
-                bool slow = p.IsCrouching || p.CurrentSpeed <= p.slowSpeed + 0.01f;
-                float noise = calmRun ? walkNoise : p.IsRunning ? runNoise : p.IsCrouching ? crouchNoise : slow ? slowNoise : walkNoise;
-                float scale = slow ? hearingScale : 1f;   // 자고 있을 때 줄어드는 건 살금살금만
-                if (!clear) noise = (p.IsRunning && !calmRun) ? runWallNoise : noise * wallDamping;
-                if (dist < noise * scale) { pos = p.transform.position; return true; }
+                if (p.IsRunning && RunTime(p) >= runAlertTime) found = true;
+                else
+                {
+                    // 화나기 전엔 그 시간 전까지 걷는 소리만큼만 들림. 화난 뒤엔 뛰는 순간 runNoise 거리
+                    bool calmRun = p.IsRunning && !IsAngry;
+                    bool slow = p.IsCrouching || p.CurrentSpeed <= p.slowSpeed + 0.01f;
+                    float noise = calmRun ? walkNoise : p.IsRunning ? runNoise : p.IsCrouching ? crouchNoise : slow ? slowNoise : walkNoise;
+                    float scale = slow ? hearingScale : 1f;   // 자고 있을 때 줄어드는 건 살금살금만
+                    if (!clear) noise = (p.IsRunning && !calmRun) ? runWallNoise : noise * wallDamping;
+                    if (dist < noise * scale) found = true;
+                }
             }
+            if (!found) continue;
+            var inv = Inventory.Instance;
+            var c = new Cand { seen = seen, remote = false, pos = p.transform.position, dist = dist,
+                               cane = PlayerNetSync.Active && inv != null && inv.Has(CaneTracker.CaneId) };
+            if (!any || Better(c, best, chasing)) { best = c; any = true; }
         }
         // 멀티: 상대(원격) 플레이어도 똑같이 보고 들음 (방장 화면에서만)
         var r = PlayerNetSync.RemoteTarget;
@@ -1234,23 +1280,37 @@ public class GrandmaAI : MonoBehaviour
             Vector3 target = r.root.position + Vector3.up * r.eyeHeight;
             float dist = Vector3.Distance(eye, target);
             bool clear = HasLineOfSight(eye, target, r.root);
+            bool found = false, seen = false;
             if (canSee && dist < viewDistance * viewScale * (chasing ? 1.5f : 1f) && clear)
             {
                 float ang = Vector3.Angle(transform.forward, target - eye);
-                if (ang < viewAngle || chasing) { pos = r.root.position; lastSeenTime = Time.time; detectedRemote = true; return true; }
+                if (ang < viewAngle || chasing) { found = true; seen = true; }
             }
-            if (r.speed > 0.05f && !MusicBox.AnyPlaying)
+            if (!found && r.speed > 0.05f && !MusicBox.AnyPlaying)
             {
-                if (r.running && r.runTime >= runAlertTime) { pos = r.root.position; detectedRemote = true; return true; }
-                bool calmRun = r.running && !IsAngry;
-                bool slow = r.crouching || r.speed <= r.slowSpeed + 0.01f;
-                float noise = calmRun ? walkNoise : r.running ? runNoise : r.crouching ? crouchNoise : slow ? slowNoise : walkNoise;
-                float scale = slow ? hearingScale : 1f;
-                if (!clear) noise = (r.running && !calmRun) ? runWallNoise : noise * wallDamping;
-                if (dist < noise * scale) { pos = r.root.position; detectedRemote = true; return true; }
+                if (r.running && r.runTime >= runAlertTime) found = true;
+                else
+                {
+                    bool calmRun = r.running && !IsAngry;
+                    bool slow = r.crouching || r.speed <= r.slowSpeed + 0.01f;
+                    float noise = calmRun ? walkNoise : r.running ? runNoise : r.crouching ? crouchNoise : slow ? slowNoise : walkNoise;
+                    float scale = slow ? hearingScale : 1f;
+                    if (!clear) noise = (r.running && !calmRun) ? runWallNoise : noise * wallDamping;
+                    if (dist < noise * scale) found = true;
+                }
+            }
+            if (found)
+            {
+                var c = new Cand { seen = seen, remote = true, pos = r.root.position, dist = dist, cane = r.hasCane };
+                if (!any || Better(c, best, chasing)) { best = c; any = true; }
             }
         }
-        return false;
+        if (!any) return false;
+        pos = best.pos;
+        detectedRemote = best.remote;
+        lastTargetRemote = best.remote;
+        if (best.seen) lastSeenTime = Time.time;
+        return true;
     }
 
     // 플레이어별로 계속 뛴 시간 (멈추면 0)

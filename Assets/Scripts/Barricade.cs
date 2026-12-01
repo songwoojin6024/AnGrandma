@@ -138,8 +138,16 @@ public class Barricade : MonoBehaviour
     // 판자가 못에서 빠져서 바닥으로 떨어짐
     IEnumerator Drop(Transform p)
     {
+        ImpactParticles.Burst(ImpactParticles.Kind.Wood, p.position, transform.forward);   // 나무 먼지
         p.SetParent(null, true);
         var rb = p.gameObject.AddComponent<Rigidbody>();
+        // 떨어진 판자는 플레이어와 부딪히지 않음 (문틀에 기대 서도 길을 막지 않게)
+        var cols = p.GetComponentsInChildren<Collider>();
+        foreach (var fpc in FindObjectsByType<FirstPersonController>(FindObjectsSortMode.None))
+        {
+            var cc = fpc.GetComponent<CharacterController>();
+            if (cc != null) foreach (var c in cols) if (c != null) Physics.IgnoreCollision(c, cc, true);
+        }
         rb.mass = 3f;
         rb.AddForce(transform.forward * 1.5f + Vector3.up * 0.5f, ForceMode.VelocityChange);
         rb.AddTorque(Random.onUnitSphere * 3f, ForceMode.VelocityChange);

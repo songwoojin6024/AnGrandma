@@ -73,6 +73,7 @@ public class EggProjectile : MonoBehaviour
     // 할머니에 맞으면 얼룩 없이 바로 사라짐
     void HitGrandma(GrandmaAI gm, bool head)
     {
+        ImpactParticles.Burst(ImpactParticles.Kind.Egg, transform.position, -velocity);
         if (!cosmetic) gm.HitByEgg(head, owner != null ? owner.position : transform.position);
         Destroy(gameObject);
     }
@@ -80,6 +81,7 @@ public class EggProjectile : MonoBehaviour
     // 노란 얼룩 (몇 초 뒤 사라짐)
     static void Splat(Vector3 pos, Vector3 normal, float size = 1f)
     {
+        ImpactParticles.Burst(ImpactParticles.Kind.Egg, pos, normal);   // 노른자 방울이 튐
         var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         Destroy(go.GetComponent<Collider>());
         go.name = "EggSplat";

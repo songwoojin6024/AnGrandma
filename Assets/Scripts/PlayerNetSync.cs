@@ -30,8 +30,13 @@ public class PlayerNetSync : MonoBehaviour
         public Transform root;
         public bool visible, hidden, dead, running, crouching;
         public float speed, slowSpeed = 0.8f, eyeHeight = 1.2f, runTime;
+        public string heldId = "";   // 손에 든 아이템
+        public bool hasCane, flashlight;
+        public HidingSpot spot;   // 숨어 있는 곳 (할머니가 거기를 확인하면 잡힘)   // 진짜 지팡이를 가졌는지 (할머니 우선 대상) / 손전등을 가졌는지
     }
     public static RemoteInfo RemoteTarget { get; private set; }
+    /// <summary>친구 위치 신호를 마지막으로 받은 시각 (-1 = 아직 못 받음)</summary>
+    public static float LastReceiveTime { get; private set; } = -1f;
     readonly RemoteInfo info = new RemoteInfo();
     /// <summary>상대 캐릭터 (없으면 null)</summary>
     public static Transform Remote { get; private set; }
@@ -56,6 +61,7 @@ public class PlayerNetSync : MonoBehaviour
 
     void Start()
     {
+        LastReceiveTime = -1f;
         nm = NetworkManager.Singleton;
         if (!Active || nm.CustomMessagingManager == null) { enabled = false; return; }
         Local = this;
@@ -88,6 +94,20 @@ public class PlayerNetSync : MonoBehaviour
         MultiplayerGame.EnsureExists();   // 잡힘 / 관전 / GAME OVER
         nm.CustomMessagingManager.RegisterNamedMessageHandler(MsgState, OnState);
         nm.OnClientDisconnectCallback += OnDisconnect;
+    }
+
+    /// <summary>친구가 나가서 혼자 계속할 때: 친구 몸을 치우고 할머니가 더는 친구를 보지 않게</summary>
+    public static void DropRemote()
+    {
+        var l = Local;
+        if (l == null) return;
+        l.gotState = false;
+        l.info.visible = false;
+        l.info.hidden = false;
+        l.info.spot = null;
+        if (l.remote != null) l.remote.SetActive(false);
+        if (RemoteTarget == l.info) RemoteTarget = null;
+        LastReceiveTime = -1f;
     }
 
     void OnDestroy()
@@ -168,13 +188,14 @@ public class PlayerNetSync : MonoBehaviour
             {
                 hideTimer = 0f;
                 hideLow = false;
+                info.spot = null;
                 float best = 3f;
                 foreach (var s in HidingSpot.All)
-                    if (s != null) { float d = Vector3.Distance(s.transform.position, remotePos); if (d < best) { best = d; hideLow = s.IsLow; } }
+                    if (s != null) { float d = Vector3.Distance(s.Center, remotePos); if (d < best) { best = d; hideLow = s.IsLow; info.spot = s; } }
             }
             hideTimer += Time.deltaTime;
         }
-        else hideTimer = -1f;
+        else { hideTimer = -1f; info.spot = null; }
         bool goneInside = info.hidden && hideTimer > hideDelay;
         if (remote != null && goneInside && remote.activeSelf) remote.SetActive(false);
         if (remote != null && gotState && !goneInside)
@@ -201,6 +222,41 @@ public class PlayerNetSync : MonoBehaviour
         }
     }
 
+    // ------------------------------------------------------------------ 친구 손에 든 아이템 보여 주기
+    GameObject heldObj, leftObj;
+    string heldShown, leftShown;
+    Transform rHand, lHand;
+    static readonly Vector3 HandOffset = new Vector3(0.0f, -0.02f, 0.05f);
+
+    void LateUpdate()
+    {
+        bool show = remote != null && remote.activeInHierarchy && !info.dead;
+        UpdateHeld(ref heldObj, ref heldShown, show ? info.heldId : null, false);
+        UpdateHeld(ref leftObj, ref leftShown, show && info.flashlight ? Flashlight.ItemId : null, true);
+    }
+
+    void UpdateHeld(ref GameObject obj, ref string shown, string want, bool left)
+    {
+        if (string.IsNullOrEmpty(want)) want = null;
+        if (want != shown || (want != null && obj == null && HeldItem.GetTemplate(want) != null))
+        {
+            if (obj != null) Destroy(obj);
+            obj = want != null ? HeldItem.MakeRemoteHolder(want, left) : null;
+            shown = want;
+        }
+        if (obj == null) return;
+        if (remoteAnim != null && remoteAnim.isHuman)
+        {
+            if (rHand == null) rHand = remoteAnim.GetBoneTransform(HumanBodyBones.RightHand);
+            if (lHand == null) lHand = remoteAnim.GetBoneTransform(HumanBodyBones.LeftHand);
+        }
+        var t = remote.transform;
+        Quaternion yaw = Quaternion.Euler(0f, t.eulerAngles.y, 0f);
+        Transform bone = left ? lHand : rHand;
+        Vector3 basePos = bone != null ? bone.position : t.position + yaw * new Vector3(left ? -0.25f : 0.25f, 1.0f, 0.2f);
+        obj.transform.SetPositionAndRotation(basePos + yaw * HandOffset, yaw);
+    }
+
     void SendState()
     {
         var cmm = nm.CustomMessagingManager;
@@ -212,7 +268,7 @@ public class PlayerNetSync : MonoBehaviour
             grounded = anim.GetBool(GroundedHash);
             crouch = anim.GetBool(CrouchHash);
         }
-        using var w = new FastBufferWriter(64, Allocator.Temp);
+        using var w = new FastBufferWriter(128, Allocator.Temp, 1024);
         w.WriteValueSafe(transform.position);
         w.WriteValueSafe(transform.eulerAngles.y);
         w.WriteValueSafe(speed);
@@ -226,6 +282,12 @@ public class PlayerNetSync : MonoBehaviour
         w.WriteValueSafe(fpc != null && fpc.cameraRoot != null ? fpc.cameraRoot.position.y - transform.position.y : 1.2f);
         w.WriteValueSafe(fpc != null && HidingSpot.IsHidden(fpc));
         w.WriteValueSafe(fpc != null && fpc.IsDead);
+        // 손에 든 아이템 / 진짜 지팡이 / 손전등
+        var inv = Inventory.Instance;
+        var sel = inv != null ? inv.SelectedItem : null;
+        w.WriteValueSafe(sel != null ? sel.id : "");
+        w.WriteValueSafe(inv != null && inv.Has(CaneTracker.CaneId));
+        w.WriteValueSafe(Flashlight.Owned);
         if (nm.IsServer)
         {
             foreach (var id in nm.ConnectedClientsIds)
@@ -249,6 +311,10 @@ public class PlayerNetSync : MonoBehaviour
         r.ReadValueSafe(out float eyeH);
         r.ReadValueSafe(out bool hidden);
         r.ReadValueSafe(out bool dead);
+        r.ReadValueSafe(out string heldId);
+        r.ReadValueSafe(out bool hasCane);
+        r.ReadValueSafe(out bool flashlight);
+        info.heldId = heldId ?? ""; info.hasCane = hasCane; info.flashlight = flashlight;
         if (dead && !info.dead && remoteAnim != null) remoteAnim.SetTrigger(DieHash);   // 상대가 잡혀서 쓰러짐
         info.speed = realSpeed; info.running = running; info.crouching = crouch; info.slowSpeed = slowSpeed;
         info.eyeHeight = eyeH; info.hidden = hidden; info.dead = dead;
@@ -257,6 +323,7 @@ public class PlayerNetSync : MonoBehaviour
         remoteJumps = jumps;
         remotePos = pos; remoteYaw = yaw; remoteSpeed = speed; remoteGrounded = grounded; remoteCrouch = crouch;
         gotState = true;
+        LastReceiveTime = Time.unscaledTime;   // 친구 신호가 끊겼는지 확인용
     }
 
     void OnDisconnect(ulong clientId)

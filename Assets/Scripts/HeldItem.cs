@@ -144,6 +144,13 @@ public class HeldItem : MonoBehaviour
         }
     }
 
+    /// <summary>멀티: 친구 캐릭터 손에 들려 줄 모양 (내 3인칭 손과 같은 잡는 모양). 모양을 모르면 null</summary>
+    public static GameObject MakeRemoteHolder(string id, bool left)
+    {
+        if (string.IsNullOrEmpty(id) || !templates.TryGetValue(id, out var tpl) || tpl == null) return null;
+        return MakeHolder(tpl, id, id.StartsWith("cane"), left ? "RemoteHeld_Left" : "HeldItem_Hand");
+    }
+
     /// <summary>주울 때 복사해 둔 모양 (가방에서 내려놓을 때 씀)</summary>
     public static GameObject GetTemplate(string id) => id != null && templates.TryGetValue(id, out var t) ? t : null;
 
@@ -154,6 +161,9 @@ public class HeldItem : MonoBehaviour
         bool hadGlint = src.GetComponent<ItemGlint>() != null;
         var copy = Instantiate(src);
         copy.name = "HeldTemplate_" + id;
+        // 조준 테두리(ItemOutline)가 붙은 채로 복사됐으면 지움 (손에 든 아이템엔 테두리 X)
+        foreach (var t in copy.GetComponentsInChildren<Transform>(true))
+            if (t != null && t != copy.transform && t.name == "ItemOutlinePart") DestroyImmediate(t.gameObject);
         copy.transform.localScale = src.transform.lossyScale;
         copy.transform.rotation = Quaternion.identity;
         // 불빛(반짝이)은 URP 라이트 데이터가 붙어 있어서 같이 바로 지움 (Light 만 지우면 에러)

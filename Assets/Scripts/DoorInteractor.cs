@@ -159,6 +159,7 @@ public class DoorInteractor : MonoBehaviour
 
     void UpdatePrompt()
     {
+        ItemOutline.Show(targetItem);   // 보고 있는 아이템 테두리 빛나기
         if (promptGroup == null) return;
         bool show = targetDoor != null || targetSpot != null || targetDrawer != null || targetItem != null || targetMusic != null || targetBarricade != null || (currentHide != null && !currentHide.Busy);
         if (currentHide != null)

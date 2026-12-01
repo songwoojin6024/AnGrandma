@@ -13,6 +13,8 @@ public class PlateProjectile : MonoBehaviour
     public Transform owner;
     /// <summary>멀티: 상대가 던진 걸 보여 주기만 함 (할머니가 듣는 판정은 던진 쪽이 함)</summary>
     public bool cosmetic;
+    [Tooltip("얼굴 중심에서 이만큼 아래까지 맞으면 얼굴에 맞은 걸로 (m)")]
+    public float headBand = 0.22f;
     public string breakSoundPath = "Audio/freesound_community-plate-break-1-36468";
     [Range(0f, 1f)] public float breakVolume = 0.12f;
     [Tooltip("할머니가 이 거리 안에 있으면 깨지는 소리를 듣고 옴 (m)")]
@@ -40,7 +42,19 @@ public class PlateProjectile : MonoBehaviour
             Vector3 feet = gm.transform.position + Vector3.up * 0.2f;
             if (SegDist(from, to, feet, headPos) < 0.35f)
             {
-                gm.HitByEgg(false, owner != null ? owner.position : transform.position);
+                // 달걀처럼: 얼굴 높이에 맞으면 아파하며 잠깐 멈춤, 몸에 맞으면 알아채기만
+                Vector3 face = headPos + Vector3.up * 0.08f;
+                float closestY = from.y, best = float.MaxValue;
+                for (int i = 0; i <= 8; i++)
+                {
+                    Vector3 e = Vector3.Lerp(from, to, i / 8f);
+                    Vector3 ab = face - feet;
+                    float t = Mathf.Clamp01(Vector3.Dot(e - feet, ab) / Mathf.Max(ab.sqrMagnitude, 1e-6f));
+                    float d = Vector3.Distance(e, feet + ab * t);
+                    if (d < best) { best = d; closestY = e.y; }
+                }
+                bool head = closestY >= face.y - headBand;
+                if (!cosmetic) gm.HitByEgg(head, owner != null ? owner.position : transform.position);
                 Break(to, -velocity.normalized);
                 return;
             }
@@ -63,6 +77,7 @@ public class PlateProjectile : MonoBehaviour
 
     void Break(Vector3 at, Vector3 normal)
     {
+        ImpactParticles.Burst(ImpactParticles.Kind.Plate, at, normal);   // 가루와 반짝이
         // 소리 (깨진 자리에서)
         var clip = Resources.Load<AudioClip>(breakSoundPath);
         if (clip != null)
