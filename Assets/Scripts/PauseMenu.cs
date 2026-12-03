@@ -246,7 +246,8 @@ public class PauseMenu : MonoBehaviour
         float vol = PlayerPrefs.GetFloat(VolumeKey, 1f);
         volValue = MakeSliderRow(settingsGroup.transform, "VOLUME", -40f, 0f, 1f, vol, OnVolumeChanged);
         volValue.text = Mathf.RoundToInt(vol * 100f) + "%";
-        AddItem(settingItems, settingsGroup.transform, "BACK", -180f, () => ShowSettings(false));
+        AddItem(settingItems, settingsGroup.transform, Loc.LanguageItemKey, -150f, Loc.Toggle);   // 언어: 영어 / 한국어
+        AddItem(settingItems, settingsGroup.transform, "BACK", -250f, () => ShowSettings(false));
 
         // 아래쪽 안내
         var hint = MakeText("Hint", root.transform, "[Esc]  Resume", 22, bodyFont, TextAnchor.MiddleLeft);
@@ -402,6 +403,7 @@ public class PauseMenu : MonoBehaviour
         t.font = f; t.text = text; t.fontSize = size; t.alignment = align;
         t.horizontalOverflow = HorizontalWrapMode.Overflow;
         t.verticalOverflow = VerticalWrapMode.Overflow;   // 큰 글씨가 칸보다 커도 잘리지 않게
+        Loc.Bind(t, text);   // 언어 설정
         t.color = NormalColor;
         t.raycastTarget = false;
         return t;

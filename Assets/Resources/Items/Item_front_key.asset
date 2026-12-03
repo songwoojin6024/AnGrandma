@@ -15,3 +15,4 @@ MonoBehaviour:
   id: front_key
   displayName: Front Door Key
   usage: Look at the locked front door and press [E] to unlock it.
+  usageKo: "\uC7A0\uAE34 \uD604\uAD00\uBB38\uC744 \uBCF4\uACE0 [E]\uB97C \uB204\uB974\uBA74 \uC5F4\uB824\uC694."

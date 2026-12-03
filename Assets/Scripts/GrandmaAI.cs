@@ -42,6 +42,9 @@ public class GrandmaAI : MonoBehaviour
     [Header("분위기 문구 (비우면 안 뜸)")]
     [Tooltip("의자에서 일어나 순찰을 시작할 때")]
     public string patrolStartMessage = "...흔들의자 소리가 멈췄다.";
+    /// <summary>영어일 때 쓰는 문장 (위 두 칸은 한국어일 때)</summary>
+    public const string PatrolStartMessageEn = "...The rocking chair has stopped creaking.";
+    public const string SitDownMessageEn = "Creak... The rocking chair starts moving again.";
     [Tooltip("순찰을 마치고 다시 의자에 앉을 때")]
     public string sitDownMessage = "삐걱... 흔들의자가 다시 움직인다.";
 
@@ -735,7 +738,7 @@ public class GrandmaAI : MonoBehaviour
         timer -= Time.deltaTime;
         if (timer <= 0f)
         {
-            if (!IsAngry && !string.IsNullOrEmpty(patrolStartMessage)) AmbientMessage.Show(patrolStartMessage);
+            if (!IsAngry && !string.IsNullOrEmpty(patrolStartMessage)) AmbientMessage.Show(Loc.Pick(PatrolStartMessageEn, patrolStartMessage));
             StartCoroutine(StandUpThen(BeginPatrol));
         }
     }
@@ -768,7 +771,7 @@ public class GrandmaAI : MonoBehaviour
         if (!agent.pathPending && agent.remainingDistance < 0.3f)
         {
             EnterSleep();
-            if (!IsAngry && !string.IsNullOrEmpty(sitDownMessage)) AmbientMessage.Show(sitDownMessage);
+            if (!IsAngry && !string.IsNullOrEmpty(sitDownMessage)) AmbientMessage.Show(Loc.Pick(SitDownMessageEn, sitDownMessage));
         }
     }
 
@@ -1173,7 +1176,8 @@ public class GrandmaAI : MonoBehaviour
         var tr = txt.GetComponent<RectTransform>(); tr.anchorMin = Vector2.zero; tr.anchorMax = Vector2.one;
         var t = txt.GetComponent<Text>();
         t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        t.text = "CAUGHT!"; t.fontSize = 90; t.alignment = TextAnchor.MiddleCenter; t.color = Color.white;
+        t.text = Loc.T("CAUGHT!"); t.fontSize = 90; t.alignment = TextAnchor.MiddleCenter; t.color = Color.white;
+        Loc.Bind(t);
         StartCoroutine(Reload());
     }
 
@@ -1199,7 +1203,8 @@ public class GrandmaAI : MonoBehaviour
         var tr = txt.GetComponent<RectTransform>(); tr.anchorMin = Vector2.zero; tr.anchorMax = Vector2.one;
         var t = txt.GetComponent<Text>();
         t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        t.text = "CAUGHT!"; t.fontSize = 90; t.alignment = TextAnchor.MiddleCenter; t.color = Color.white;
+        t.text = Loc.T("CAUGHT!"); t.fontSize = 90; t.alignment = TextAnchor.MiddleCenter; t.color = Color.white;
+        Loc.Bind(t);
         Destroy(c.gameObject, caughtShowTime);
         MultiplayerGame.OnLocalCaught(caughtShowTime);
     }

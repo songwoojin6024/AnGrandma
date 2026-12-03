@@ -43,7 +43,7 @@ public class ItemPickup : MonoBehaviour
         {
             Flashlight.Owned = true;
             HeldItem.RegisterTemplate(itemId, gameObject);
-            Inventory.Toast("Picked up: " + displayName);
+            Inventory.Toast(Loc.F("Picked up: {0}", Loc.T(displayName)));
             WorldSync.ItemTaken(this);   // 멀티: 상대 화면에서도 사라짐
             Destroy(gameObject);
             return;

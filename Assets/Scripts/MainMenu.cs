@@ -257,19 +257,19 @@ public class MainMenu : MonoBehaviour
             {
                 var p = players[i];
                 bool ready = p.isHost || connected;
-                lobbyPlayers[i].text = (i + 1) + ".  " + p.name + (p.isMe ? "  (You)" : "") + (ready ? "   \u2714" : "   connecting...");
+                lobbyPlayers[i].text = (i + 1) + ".  " + p.name + (p.isMe ? "  " + Loc.T("(You)") : "") + (ready ? "   \u2714" : "   " + Loc.T("connecting..."));
                 lobbyPlayers[i].color = HoverColor;
             }
             else
             {
-                lobbyPlayers[i].text = (i + 1) + ".  waiting...";
+                lobbyPlayers[i].text = (i + 1) + ".  " + Loc.T("waiting...");
                 lobbyPlayers[i].color = new Color(NormalColor.r, NormalColor.g, NormalColor.b, 0.6f);
             }
         }
         bool full = players.Count >= MultiplayerSession.MaxPlayers && connected;
-        lobbyStatus.text = ms.IsHost
+        lobbyStatus.text = Loc.T(ms.IsHost
             ? (full ? "Everyone's here. Press START." : "Send this code to your friend.")
-            : "Waiting for the host to start...";
+            : "Waiting for the host to start...");
     }
 
     void OnCopyCode()
@@ -349,7 +349,7 @@ public class MainMenu : MonoBehaviour
 
     void ShowToast(string msg, float seconds = 2.2f)
     {
-        toast.text = msg;
+        toast.text = Loc.T(msg);
         toastTimer = seconds;
     }
 
@@ -487,8 +487,9 @@ public class MainMenu : MonoBehaviour
         for (int i = 0; i < 2 && i < mainItems.Count; i++)
         {
             var it = mainItems[i];
-            string bestLabel = "BEST TIME  " + EscapeRecord.Format(EscapeRecord.Best(i == 1));
-            it.best = MakeText("BestTime", it.rect, bestLabel, 30, font, TextAnchor.MiddleLeft);
+            string bestTime = EscapeRecord.Format(EscapeRecord.Best(i == 1));
+            it.best = MakeText("BestTime", it.rect, "", 30, font, TextAnchor.MiddleLeft);
+            Loc.Bind(it.best, "BEST TIME  {0}", bestTime);
             var br = it.best.rectTransform;
             br.anchorMin = br.anchorMax = new Vector2(0f, 0.5f);
             br.pivot = new Vector2(0f, 0.5f);
@@ -519,6 +520,7 @@ public class MainMenu : MonoBehaviour
         });
         volValue.text = Mathf.RoundToInt(vol * 100f) + "%";
 
+        AddItem(optionItems, optionsGroup.transform, Loc.LanguageItemKey, 140, 750, 64, Loc.Toggle);   // 언어: 영어 / 한국어
         AddItem(optionItems, optionsGroup.transform, "BACK", 140, 890, 64, () => { PlayerPrefs.Save(); SetOptions(false); });
         optionsGroup.SetActive(false);
 
@@ -767,6 +769,7 @@ public class MainMenu : MonoBehaviour
         t.horizontalOverflow = HorizontalWrapMode.Overflow;
         t.verticalOverflow = VerticalWrapMode.Overflow;
         t.raycastTarget = false;
+        Loc.Bind(t, text);   // 언어 설정 (고정 글자면 바꾸고, 한글이면 한글 글꼴)
         return t;
     }
 

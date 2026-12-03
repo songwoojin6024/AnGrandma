@@ -132,21 +132,22 @@ public class GameOverScreen : MonoBehaviour
         {
             yesText.gameObject.SetActive(false);
             selected = 1;
-            noText.text = "*MAIN MENU*";
+            noText.text = "*" + Loc.T("MAIN MENU") + "*";
             noText.rectTransform.anchoredPosition = new Vector2(0, -140);
             return;
         }
-        yesText.text = selected == 0 ? "*YES*" : "YES";
-        noText.text = selected == 1 ? "*NO*" : "NO";
+        string yes = Loc.T("YES"), no = Loc.T("NO");
+        yesText.text = selected == 0 ? "*" + yes + "*" : yes;
+        noText.text = selected == 1 ? "*" + no + "*" : no;
     }
 
     void UpdateMulti()
     {
         var mg = MultiplayerGame.Instance;
-        string friend = string.IsNullOrEmpty(mg.FriendDisplayName) ? "Friend" : mg.FriendDisplayName;
+        string friend = string.IsNullOrEmpty(mg.FriendDisplayName) ? Loc.T("Friend") : mg.FriendDisplayName;
         if (mg.FriendLeft)
         {
-            askText.text = friend + " has left.";
+            askText.text = Loc.F("{0} has left.", friend);
             askText.font = statusText.font;
             statusText.text = "";
             return;
@@ -276,6 +277,7 @@ public class GameOverScreen : MonoBehaviour
         r.sizeDelta = new Vector2(1400, size * 1.6f);
         var t = go.GetComponent<Text>();
         t.font = font; t.text = s; t.fontSize = size; t.color = c;
+        Loc.Bind(t, s);   // 언어 설정
         t.alignment = TextAnchor.MiddleCenter;
         t.horizontalOverflow = HorizontalWrapMode.Overflow;
         t.verticalOverflow = VerticalWrapMode.Overflow;

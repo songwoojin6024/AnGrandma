@@ -117,7 +117,7 @@ public class EscapeEnding : MonoBehaviour
         yield return new WaitForSeconds(0.9f);
 
         // 4) 문구 → 어두워짐 → YOU ESCAPED
-        string msg = string.IsNullOrEmpty(grandma.sitDownMessage) ? "삐걱... 흔들의자가 다시 움직인다." : grandma.sitDownMessage;
+        string msg = Loc.Pick(GrandmaAI.SitDownMessageEn, string.IsNullOrEmpty(grandma.sitDownMessage) ? "삐걱... 흔들의자가 다시 움직인다." : grandma.sitDownMessage);
         AmbientMessage.Show(msg);
         yield return new WaitForSeconds(3.5f);
         yield return Fade(0f, 1f, 2f);   // 문구는 검은 화면 위에 남았다가 사라짐
@@ -190,7 +190,7 @@ public class EscapeEnding : MonoBehaviour
         // 탈출 시간 (+ 최고 기록이면 NEW RECORD!)
         bool record = EscapeRecord.Submit(escapeTime);
         var font = endText.font;
-        var timeText = MakeText(canvas.transform, "ESCAPE TIME   " + EscapeRecord.Format(escapeTime), font, 46, new Color(0.85f, 0.78f, 0.64f, 0f), new Vector2(0, -170));
+        var timeText = MakeText(canvas.transform, Loc.F("ESCAPE TIME   {0}", EscapeRecord.Format(escapeTime)), font, 46, new Color(0.85f, 0.78f, 0.64f, 0f), new Vector2(0, -170));
         Text recText = record ? MakeText(canvas.transform, "NEW RECORD!", font, 40, new Color(0.95f, 0.72f, 0.3f, 0f), new Vector2(0, -235)) : null;
         for (float t = 0f; t < 0.8f; t += Time.unscaledDeltaTime)
         {
@@ -358,6 +358,7 @@ public class EscapeEnding : MonoBehaviour
         r.sizeDelta = new Vector2(1600, size * 1.6f);
         var t = go.GetComponent<Text>();
         t.font = font; t.text = s; t.fontSize = size; t.color = c;
+        Loc.Bind(t, s);   // 언어 설정
         t.alignment = TextAnchor.MiddleCenter;
         t.horizontalOverflow = HorizontalWrapMode.Overflow;
         t.verticalOverflow = VerticalWrapMode.Overflow;

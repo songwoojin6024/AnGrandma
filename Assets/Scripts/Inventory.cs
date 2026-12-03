@@ -293,7 +293,7 @@ public class Inventory : MonoBehaviour
             items[empty] = item;
         }
         Refresh();
-        Toast("Picked up: " + item.displayName);
+        Toast(Loc.F("Picked up: {0}", Loc.T(item.displayName)));
         return true;
     }
 
@@ -315,7 +315,7 @@ public class Inventory : MonoBehaviour
         {
             bool has = items[i] != null;
             slotIcons[i].enabled = has && i != picked;   // 집어 든 건 마우스에 붙어 있으니 칸에선 숨김
-            slotNames[i].text = has ? items[i].displayName : "";
+            slotNames[i].text = has ? Loc.T(items[i].displayName) : "";
             slotCounts[i].text = has && items[i].count > 1 ? "x" + items[i].count : "";
             barCounts[i].text = slotCounts[i].text;
             if (i == picked) slotCounts[i].text = "";
@@ -331,7 +331,7 @@ public class Inventory : MonoBehaviour
         }
         if (carryIcon != null && (picked < 0 || items[picked] == null)) carryIcon.gameObject.SetActive(false);
         var sel = SelectedItem;
-        if (bagDesc != null) bagDesc.text = sel != null ? sel.displayName + (sel.description != "" ? "  -  " + sel.description : "") : "";
+        if (bagDesc != null) bagDesc.text = sel != null ? Loc.T(sel.displayName) + (sel.description != "" ? "  -  " + Loc.T(sel.description) : "") : "";
     }
 
     // ------------------------------------------------------------------ 칸 타이머 (CaneTracker 가 매 프레임 설정)
@@ -375,7 +375,7 @@ public class Inventory : MonoBehaviour
 
     IEnumerator ToastRoutine(string msg, float seconds)
     {
-        toast.text = msg;
+        toast.text = Loc.T(msg);
         for (float t = 0; t < 0.2f; t += Time.unscaledDeltaTime) { toastGroup.alpha = t / 0.2f; yield return null; }
         toastGroup.alpha = 1f;
         yield return new WaitForSecondsRealtime(seconds);
@@ -576,8 +576,8 @@ public class Inventory : MonoBehaviour
 
         var it = items[hover];
         var data = ItemDatabase.Get(it.id);   // ScriptableObject 데이터 (없으면 아이템에 적힌 설명)
-        tipName.text = data != null && !string.IsNullOrEmpty(data.displayName) ? data.displayName : it.displayName;
-        tipBody.text = data != null && !string.IsNullOrEmpty(data.usage) ? data.usage : it.description;
+        tipName.text = Loc.T(data != null && !string.IsNullOrEmpty(data.displayName) ? data.displayName : it.displayName);
+        tipBody.text = data != null ? data.LocalUsage : Loc.T(it.description);   // 한국어면 데이터의 한국어 사용법
 
         // 글 길이에 맞춰 상자 높이
         float bodyW = TipWidth - 32f;
@@ -603,6 +603,7 @@ public class Inventory : MonoBehaviour
         var t = go.GetComponent<Text>();
         t.font = font; t.fontSize = size; t.color = c; t.alignment = anchor; t.text = s;
         t.horizontalOverflow = HorizontalWrapMode.Overflow; t.raycastTarget = false;
+        Loc.Bind(t, s);   // 언어 설정
         go.GetComponent<Outline>().effectColor = new Color(0, 0, 0, 0.85f);
         return t;
     }

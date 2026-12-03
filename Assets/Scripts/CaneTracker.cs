@@ -24,6 +24,7 @@ public class CaneTracker : MonoBehaviour
     [Tooltip("지팡이를 놓은 곳을 찾는 반경 (m)")]
     public float dropSearchRadius = 3f;
     public string revealMessage = "...내 지팡이, 어디 있니?";
+    public const string RevealMessageEn = "...Where is my cane, dear?";
 
     static readonly Color SafeColor = new Color(1f, 0.85f, 0.45f, 0.5f);
     static readonly Color RevealColor = new Color(1f, 0.22f, 0.15f, 0.6f);
@@ -57,7 +58,7 @@ public class CaneTracker : MonoBehaviour
         {
             lastPing = stage;
             Ping(radii[Mathf.Min(stage, radii.Length - 1)]);
-            if (stage == 0 && !string.IsNullOrEmpty(revealMessage)) AmbientMessage.Show(revealMessage);
+            if (stage == 0 && !string.IsNullOrEmpty(revealMessage)) AmbientMessage.Show(Loc.Pick(RevealMessageEn, revealMessage));
         }
         inv.SetSlotTimer(CaneId, (since % pingInterval) / pingInterval, RevealColor);
     }

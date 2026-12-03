@@ -17,3 +17,4 @@ MonoBehaviour:
   usage: 'Press [R] to toss it onto the floor where you aim.
 
     If Grandma steps on it, she''s stuck for a while.'
+  usageKo: "[R]\uC744 \uB204\uB974\uBA74 \uC870\uC900\uD55C \uBC14\uB2E5\uC5D0 \uB358\uC838\uC11C \uC124\uCE58\uD574\uC694.\n\uD560\uBA38\uB2C8\uAC00 \uBC1F\uC73C\uBA74 \uD55C\uB3D9\uC548 \uAC07\uD600\uC694."

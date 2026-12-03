@@ -15,6 +15,11 @@ public class ItemData : ScriptableObject
     public string displayName;
     [Tooltip("툴팁에 보일 사용법")]
     [TextArea(2, 5)] public string usage;
+    [Tooltip("한국어 사용법 (언어가 한국어일 때)")]
+    [TextArea(2, 5)] public string usageKo;
+
+    /// <summary>지금 언어의 사용법 (한국어가 비어 있으면 영어)</summary>
+    public string LocalUsage => Loc.Korean && !string.IsNullOrEmpty(usageKo) ? usageKo : usage;
 }
 
 /// <summary>Resources/Items 의 ItemData 를 한 번 읽어서 id 로 찾아 줌</summary>

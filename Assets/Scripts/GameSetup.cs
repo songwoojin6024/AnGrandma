@@ -560,6 +560,9 @@ public class GameSetup : MonoBehaviour
     // 지팡이 놓을 자리 하나 (침대 위에 눕히기 / 침대·장롱 옆에 비스듬히 기대기)
     struct CaneSpot { public Vector3 pos, dir, outward; public bool lean; public Transform furniture; }
 
+    [Tooltip("테스트용: 진짜 지팡이를 할머니 책상(열쇠 있는 곳) 위에 둠. 다 만들면 끄기")]
+    public bool realCaneOnKeyTable = true;
+
     void PlaceCanes()
     {
         if (caneModel == null) { Debug.LogWarning("[GameSetup] 지팡이 모델이 비어 있음"); return; }
@@ -585,6 +588,24 @@ public class GameSetup : MonoBehaviour
         var chosen = new List<CaneSpot> { spots[0] };
         foreach (var sp in spots) if (sp.furniture != chosen[0].furniture) { chosen.Add(sp); break; }
         int realIdx = GameRng.Range(0, chosen.Count);
+        if (realCaneOnKeyTable && keyTable != null)
+        {
+            // 테스트: 진짜는 할머니 책상 위 (열쇠·망치랑 안 겹치게 앞쪽 가장자리), 가짜만 랜덤 가구에
+            Bounds tb = BoundsOf(keyTable.gameObject);
+            Vector3 along = tb.size.x >= tb.size.z ? Vector3.right : Vector3.forward;
+            Vector3 side = along == Vector3.right ? Vector3.forward : Vector3.right;
+            float sideSize = along == Vector3.right ? tb.size.z : tb.size.x;
+            Vector3 p = tb.center + side * sideSize * 0.3f;
+            float top = tb.max.y;
+            foreach (var h in Physics.RaycastAll(new Vector3(p.x, tb.max.y + 0.3f, p.z), Vector3.down, tb.size.y + 0.5f))
+                if (h.collider.transform.IsChildOf(keyTable)) { top = h.point.y; break; }
+            MakeCane(new Vector3(p.x, top, p.z), along, true);
+            var fake = chosen[0];
+            if (fake.lean) MakeCaneLeaning(fake.pos, fake.dir, fake.outward, false);
+            else MakeCane(fake.pos, fake.dir, false);
+            Debug.Log("[GameSetup] 지팡이: 테스트용으로 진짜는 할머니 책상 위");
+            return;
+        }
         for (int i = 0; i < chosen.Count; i++)
         {
             if (chosen[i].lean) MakeCaneLeaning(chosen[i].pos, chosen[i].dir, chosen[i].outward, i == realIdx);

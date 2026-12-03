@@ -17,3 +17,4 @@ MonoBehaviour:
   usage: 'Look at the boarded-up door and press [E] to break the boards (3 hits).
 
     Every hit is loud. Careful.'
+  usageKo: "\uD310\uC790\uB85C \uB9C9\uD78C \uBB38\uC744 \uBCF4\uACE0 [E]\uB97C \uB20C\uB7EC \uD310\uC790\uB97C \uBD80\uC234\uC694 (3\uBC88).\n\uCE60 \uB54C\uB9C8\uB2E4 \uC18C\uB9AC\uAC00 \uD06C\uB2C8\uAE4C \uC870\uC2EC\uD558\uC138\uC694."

@@ -82079,7 +82079,7 @@ MonoBehaviour:
   keyLength: 0.16
   keyCount: 2
   keyTable: {fileID: 1191925860}
-  bothKeysOnTable: 1
+  bothKeysOnTable: 0
   lockedRoomKeySpot: {fileID: 212564331}
   caneLength: 0.9
   flipLeaningCane: 0
@@ -82096,15 +82096,16 @@ MonoBehaviour:
   plateSink: {fileID: 0}
   bearTrapPrefab: {fileID: 3624384222001695864, guid: 52ef9609f6cbfaa4fba9d6c1678a21a6, type: 3}
   bearTrapCount: 3
-  trapNearKeyTable: 1
+  trapNearKeyTable: 0
   hammerModel: {fileID: -6689036041284674117, guid: 92c69a20657e79341a8f4f720426906b, type: 3}
   hammerLength: 0.32
-  hammerOnKeyTable: 1
+  hammerOnKeyTable: 0
   musicBoxDesks:
   - Desk (Model) (1)
   - L_Desk
   musicBoxModel: {fileID: -6689036041284674117, guid: 5c70200cf53d79a4ea0e31cd94b119df, type: 3}
   musicBoxSize: 0.2
+  realCaneOnKeyTable: 0
 --- !u!1001 &1314480809
 PrefabInstance:
   m_ObjectHideFlags: 0

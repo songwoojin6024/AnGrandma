@@ -1,8 +1,8 @@
 using UnityEngine;
 
 /// <summary>
-/// 할머니가 화나기 전 깔리는 아주 작은 배경 웅웅 소리 (분위기용).
-/// 게임 시작하면 서서히 커지고, 할머니가 화나거나 게임오버 되면 서서히 꺼짐.
+/// 게임 내내 깔리는 아주 작은 배경 웅웅 소리 (분위기용).
+/// 게임 시작하면 서서히 커지고, 할머니가 화나도 계속 나오고, 게임오버 되면 서서히 꺼짐.
 /// GrandmaAI 가 Awake 에서 자동으로 붙임.
 /// </summary>
 public class AmbientDrone : MonoBehaviour
@@ -33,7 +33,7 @@ public class AmbientDrone : MonoBehaviour
 
     void Update()
     {
-        bool calm = !GrandmaAI.GameOver && (grandma == null || !grandma.IsAngry);
+        bool calm = !GrandmaAI.GameOver;   // 할머니가 화나도 계속 깔림 (게임오버 때만 꺼짐)
         float target = calm ? volume : 0f;
         float rate = volume / Mathf.Max(0.01f, calm ? fadeIn : fadeOut);
         src.volume = Mathf.MoveTowards(src.volume, target, rate * Time.unscaledDeltaTime);

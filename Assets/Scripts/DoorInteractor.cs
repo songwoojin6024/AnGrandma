@@ -165,7 +165,7 @@ public class DoorInteractor : MonoBehaviour
         if (currentHide != null)
         {
             if (!show) { promptGroup.alpha = 0f; return; }   // 들어가고 나오는 중엔 안내 숨김
-            promptLabel.text = leaveText;   // 숨어 있을 땐 화면 아래쪽에 고정
+            promptLabel.text = Loc.T(leaveText);   // 숨어 있을 땐 화면 아래쪽에 고정
             if (keyImage != null) keyImage.texture = keyE;
             promptRect.position = new Vector3(Screen.width * 0.45f, Screen.height * 0.12f, 0f);
         }
@@ -173,24 +173,24 @@ public class DoorInteractor : MonoBehaviour
         {
             Vector3 world;
             if (keyImage != null) keyImage.texture = targetItem != null ? keyQ : keyE;
-            if (targetItem != null) { promptLabel.text = takeText + " " + targetItem.displayName; world = targetItem.PromptPosition; }
+            if (targetItem != null) { promptLabel.text = Loc.Korean ? Loc.T(targetItem.displayName) + " " + Loc.T(takeText) : takeText + " " + targetItem.displayName; world = targetItem.PromptPosition; }   // 한국어: "접시 줍기"
             else if (targetBarricade != null)
             {
                 var sel = Inventory.Instance != null ? Inventory.Instance.SelectedItem : null;
                 bool hammer = sel != null && sel.id == Barricade.HammerId;
-                promptLabel.text = hammer ? $"{breakText} ({targetBarricade.Remaining})" : boardedText;   // 망치를 손에 들고 있을 때만 부수기
+                promptLabel.text = hammer ? $"{Loc.T(breakText)} ({targetBarricade.Remaining})" : Loc.T(boardedText);   // 망치를 손에 들고 있을 때만 부수기
                 world = targetBarricade.PromptPosition;
             }
-            else if (targetMusic != null) { promptLabel.text = musicText; world = targetMusic.PromptPosition; }
-            else if (targetDrawer != null) { promptLabel.text = targetDrawer.IsOpen ? closeText : openText; world = targetDrawer.Center; }
-            else if (targetSpot != null) { promptLabel.text = hideText; world = targetSpot.Center; }
+            else if (targetMusic != null) { promptLabel.text = Loc.T(musicText); world = targetMusic.PromptPosition; }
+            else if (targetDrawer != null) { promptLabel.text = Loc.T(targetDrawer.IsOpen ? closeText : openText); world = targetDrawer.Center; }
+            else if (targetSpot != null) { promptLabel.text = Loc.T(hideText); world = targetSpot.Center; }
             else if (targetDoor.locked)
             {
                 var sel = Inventory.Instance != null ? Inventory.Instance.SelectedItem : null;
-                promptLabel.text = sel != null && sel.id == targetDoor.keyId ? unlockText : lockedText;   // 열쇠를 손에 들고 있을 때만 Unlock
+                promptLabel.text = Loc.T(sel != null && sel.id == targetDoor.keyId ? unlockText : lockedText);   // 열쇠를 손에 들고 있을 때만 Unlock
                 world = targetDoor.HandlePosition;
             }
-            else { promptLabel.text = targetDoor.IsOpen ? closeText : openText; world = targetDoor.HandlePosition; }
+            else { promptLabel.text = Loc.T(targetDoor.IsOpen ? closeText : openText); world = targetDoor.HandlePosition; }
 
             // 문고리(또는 숨는 곳 가운데) 위치에 [E] 키가 오도록
             Vector3 sp = cam.WorldToScreenPoint(world);
@@ -260,6 +260,7 @@ public class DoorInteractor : MonoBehaviour
         promptLabel.alignment = TextAnchor.MiddleLeft;
         promptLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
         promptLabel.color = new Color(0.95f, 0.92f, 0.85f);
+        Loc.Bind(promptLabel);   // 한글이면 한글 글꼴
         label.GetComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.8f);
     }
 }

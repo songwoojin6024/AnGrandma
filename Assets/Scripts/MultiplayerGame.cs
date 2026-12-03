@@ -135,7 +135,8 @@ public class MultiplayerGame : MonoBehaviour
         specText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         specText.fontSize = 30; specText.alignment = TextAnchor.MiddleCenter;
         specText.color = new Color(0.9f, 0.85f, 0.75f, 0.9f);
-        specText.text = "SPECTATING  " + FriendName();
+        specText.text = Loc.F("SPECTATING  {0}", FriendName());
+        Loc.Bind(specText);
     }
 
     void UpdateSpectate()
@@ -280,7 +281,7 @@ public class MultiplayerGame : MonoBehaviour
         if (ms != null) _ = ms.LeaveAsync();
         EscapeRecord.IsMultiplayer = false;   // 이제 솔로 (다시 하기도 솔로로)
         EscapeRecord.CountAsMulti = true;     // 그래도 이번 판에 탈출하면 멀티 기록으로
-        ShowToast((string.IsNullOrEmpty(FriendDisplayName) ? "Your friend" : FriendDisplayName) + " has left.");
+        ShowToast(Loc.F("{0} has left.", string.IsNullOrEmpty(FriendDisplayName) ? Loc.T("Your friend") : FriendDisplayName));
         if (alreadyDead && !GrandmaAI.GameOver)
         {
             GrandmaAI.EndGame();
@@ -333,7 +334,7 @@ public class MultiplayerGame : MonoBehaviour
         bg.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.75f);
         var font = Resources.Load<Font>("Fonts/Cinzel");
         var kfont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        MakeLabel(canvas.transform, (string.IsNullOrEmpty(FriendDisplayName) ? "Your friend" : FriendDisplayName) + " has left.", kfont, 56, new Vector2(0, 60), new Color(0.95f, 0.9f, 0.8f));
+        MakeLabel(canvas.transform, Loc.F("{0} has left.", string.IsNullOrEmpty(FriendDisplayName) ? Loc.T("Your friend") : FriendDisplayName), kfont, 56, new Vector2(0, 60), new Color(0.95f, 0.9f, 0.8f));
         var btn = MakeLabel(canvas.transform, "MAIN MENU", font != null ? font : kfont, 60, new Vector2(0, -80), new Color(0.85f, 0.15f, 0.12f));
         btn.raycastTarget = true;
         btn.rectTransform.sizeDelta = new Vector2(500, 110);
@@ -350,6 +351,7 @@ public class MultiplayerGame : MonoBehaviour
         var t = go.GetComponent<Text>();
         t.font = f; t.text = text; t.fontSize = size; t.color = c; t.alignment = TextAnchor.MiddleCenter;
         t.horizontalOverflow = HorizontalWrapMode.Overflow; t.raycastTarget = false;
+        Loc.Bind(t, text);   // 언어 설정
         return t;
     }
 
