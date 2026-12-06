@@ -73,7 +73,7 @@ public class PauseMenu : MonoBehaviour
     void Update()
     {
         var kb = Keyboard.current;
-        if (kb != null && kb.escapeKey.wasPressedThisFrame && !GrandmaAI.GameOver)
+        if (kb != null && kb.escapeKey.wasPressedThisFrame && !DevConsole.UsedEscape && !GrandmaAI.GameOver)
         {
             if (IsPaused && current == settingItems) ShowSettings(false);
             else SetPaused(!IsPaused);

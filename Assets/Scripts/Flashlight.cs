@@ -45,7 +45,7 @@ public class Flashlight : MonoBehaviour
         if (has && !hintShown) { hintShown = true; Inventory.Toast("[F] Flashlight on / off", 3f); }
 
         var kb = Keyboard.current;
-        if (canUse && kb != null && !PauseMenu.IsPaused && kb.fKey.wasPressedThisFrame)
+        if (canUse && kb != null && !PauseMenu.IsPaused && !DevConsole.IsOpen && kb.fKey.wasPressedThisFrame)
         {
             on = !on;
             PlayClick();

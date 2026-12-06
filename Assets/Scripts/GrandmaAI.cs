@@ -981,6 +981,26 @@ public class GrandmaAI : MonoBehaviour
         agent.isStopped = false;
     }
 
+    /// <summary>테스트 명령(ghost)으로 눈앞에서 사라졌을 때. 아직 보이는 다른 사람이 있으면 그 사람을 계속 쫓음.</summary>
+    public void ForgetIfUnseen()
+    {
+        if (IsPuppet || testIdle || GameOver) return;
+        if (DetectPlayer(1f, true, out Vector3 _, true)) return;
+        lastKnown = transform.position;
+        rushing = false;
+        if (Current == State.CheckingSpot) EndCheck();
+        if (Current == State.Chasing || Current == State.Searching)
+        {
+            Current = IsAngry ? State.Searching : State.Patrolling;
+            if (IsAngry) timer = 0.2f;
+            if (agent != null && agent.enabled)
+            {
+                agent.isStopped = false;
+                agent.SetDestination(transform.position);
+            }
+        }
+    }
+
     /// <summary>플레이어가 숨었을 때 HidingSpot 이 호출. 숨는 걸 봤으면 바로 거기로 감</summary>
     public void OnPlayerHid(HidingSpot spot)
     {
@@ -1242,6 +1262,7 @@ public class GrandmaAI : MonoBehaviour
         Cand best = default; bool any = false;
         foreach (var p in FindObjectsByType<FirstPersonController>(FindObjectsSortMode.None))
         {
+            if (DevConsole.IgnoreMe) continue;      // 테스트: 이 플레이어는 안 보임
             if (HidingSpot.IsHidden(p)) continue;   // 숨어 있으면 안 보이고 안 들림
             if (p.IsDead) continue;                 // 멀티: 이미 잡힌 사람은 무시하고 다른 사람을 쫓음
             Vector3 target = p.cameraRoot != null ? p.cameraRoot.position : p.transform.position + Vector3.up;
@@ -1280,7 +1301,7 @@ public class GrandmaAI : MonoBehaviour
         }
         // 멀티: 상대(원격) 플레이어도 똑같이 보고 들음 (방장 화면에서만)
         var r = PlayerNetSync.RemoteTarget;
-        if (r != null && r.visible && !r.hidden && !r.dead)
+        if (!DevConsole.IgnoreFriend && r != null && r.visible && !r.hidden && !r.dead)
         {
             Vector3 target = r.root.position + Vector3.up * r.eyeHeight;
             float dist = Vector3.Distance(eye, target);

@@ -80,7 +80,7 @@ public class Inventory : MonoBehaviour
             crosshair.SetActive(!PauseMenu.IsPaused && player != null && player.enabled && !HidingSpot.IsHidden(player));
 
         var kb = Keyboard.current;
-        if (kb == null || PauseMenu.IsPaused) return;
+        if (kb == null || PauseMenu.IsPaused || DevConsole.IsOpen) return;
         if (kb.tabKey.wasPressedThisFrame) SetOpen(!IsOpen);
         if (IsOpen && player != null && (!player.enabled || player.IsDead)) SetOpen(false);   // 숨기 / 죽음 등 조작 불가면 닫기
         if (IsOpen) HandleMouse();

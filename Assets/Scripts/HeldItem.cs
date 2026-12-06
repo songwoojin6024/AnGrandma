@@ -207,6 +207,7 @@ public class HeldItem : MonoBehaviour
     void Update()
     {
         // 곰덫: 손에 들고 R → 앞으로 툭 던져서 설치
+        if (DevConsole.IsOpen) return;
         var kb = Keyboard.current;
         if (kb != null && kb.rKey.wasPressedThisFrame && currentId == BearTrap.ItemId && CanUseHand()) ThrowTrap();
 

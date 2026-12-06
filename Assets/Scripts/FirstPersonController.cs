@@ -121,6 +121,7 @@ public class FirstPersonController : MonoBehaviour
 
         mouseSensitivity = PlayerPrefs.GetFloat(PauseMenu.SensitivityKey, mouseSensitivity);
         PauseMenu.EnsureExists();
+        DevConsole.EnsureExists();
         StaminaBar.EnsureExists();
         LockCursor(true);
     }
@@ -129,7 +130,7 @@ public class FirstPersonController : MonoBehaviour
     {
         var kb = Keyboard.current;
         var mouse = Mouse.current;
-        if (kb == null || PauseMenu.IsPaused) return;
+        if (kb == null || PauseMenu.IsPaused || DevConsole.IsOpen) return;
 
         // ---- 시점 회전
         if (mouse != null && Cursor.lockState == CursorLockMode.Locked && cameraRoot != null)

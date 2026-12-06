@@ -156,6 +156,15 @@ public static class Loc
         { "ESCAPE TIME   {0}", "탈출 시간   {0}" },
         { "NEW RECORD!", "신기록!" },
 
+        // 시작, 눈앞의 물건을 볼 때
+        { "Look", "살펴보기" },
+        { "Where... where am I..", "뭐지 여긴 어디지.." },
+        { "I can't remember..", "기억이 안나.." },
+        { "I think I was supposed to find something..", "뭔가를 찾아야 했던 것 같은데.." },
+        { "Right.. it was that cane coming into the house", "그래.. 그 지팡이가 집에 들어온게" },
+        { "That's what made Grandma strange..", "그게 할머니를 이상하게 만들었어.." },
+        { "I have to escape this house with the cane..", "지팡이를 가지고 이 집을 탈출해야겠어.." },
+
         // 상호작용 안내 ([E] 옆 글자)
         { "Open", "열기" },
         { "Close", "닫기" },
@@ -182,6 +191,10 @@ public static class Loc
         { "My bag is full.", "가방이 꽉 찼어." },
         { "Picked up: {0}", "{0} 획득" },
         { "[F] Flashlight on / off", "[F] 손전등 켜기 / 끄기" },
+        { "ghost  —  Grandma ignores you. Type it again to turn off.", "ghost  —  할머니가 나를 못 봐요. 한 번 더 치면 풀려요." },
+        { "Grandma can't see you.", "할머니가 나를 못 봐요." },
+        { "Grandma can see you again.", "할머니가 다시 나를 봐요." },
+        { "Unknown command. Try: ghost", "없는 명령이에요. ghost 를 쳐 보세요." },
 
         // 가방
         { "BAG", "가방" },

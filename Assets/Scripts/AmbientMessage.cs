@@ -35,6 +35,16 @@ public class AmbientMessage : MonoBehaviour
         instance.Play(message);
     }
 
+    /// <summary>한 줄이 다 나타난 뒤 유지되는 시간. 다음 줄로 넘길 때 사용.</summary>
+    public static float ReadTime
+    {
+        get
+        {
+            if (instance == null) return 4.8f;
+            return instance.fadeIn + instance.hold;
+        }
+    }
+
     void Awake()
     {
         instance = this;

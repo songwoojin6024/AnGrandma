@@ -65,6 +65,7 @@ public class CaneTracker : MonoBehaviour
 
     void Ping(float radius)
     {
+        if (DevConsole.IgnoreMe) return;
         if (player == null) player = FindFirstObjectByType<FirstPersonController>();
         if (player == null || GrandmaAI.Instance == null) return;
         Vector2 off = Random.insideUnitCircle * radius * centerJitter;
@@ -75,6 +76,7 @@ public class CaneTracker : MonoBehaviour
     /// <summary>진짜 지팡이를 바닥에 놓았을 때 (DroppedItem 이 멈추면 호출)</summary>
     public static void OnCaneDropped(Vector3 pos)
     {
+        if (DevConsole.IgnoreMe) return;
         var inst = FindFirstObjectByType<CaneTracker>();
         float r = inst != null ? inst.dropSearchRadius : 3f;
         if (GrandmaAI.Instance != null) GrandmaAI.Instance.SearchArea(pos, r);

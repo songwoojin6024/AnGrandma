@@ -42,6 +42,7 @@ public class DoorInteractor : MonoBehaviour
     ItemPickup targetItem;
     MusicBox targetMusic;
     Barricade targetBarricade;
+    OpeningMemory targetMemory;
     HidingSpot currentHide;
     Camera cam;
     FirstPersonController player;
@@ -51,28 +52,29 @@ public class DoorInteractor : MonoBehaviour
         player = GetComponentInParent<FirstPersonController>();
         cam = GetComponent<Camera>();
         if (cam == null) cam = Camera.main;
+        OpeningMemory.AttachToMirror();
         BuildPromptUI();
     }
 
     void Update()
     {
-        bool ePressed = !PauseMenu.IsPaused && Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame;
-        bool qPressed = !PauseMenu.IsPaused && Keyboard.current != null && Keyboard.current.qKey.wasPressedThisFrame;
+        bool ePressed = !PauseMenu.IsPaused && !DevConsole.IsOpen && Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame;
+        bool qPressed = !PauseMenu.IsPaused && !DevConsole.IsOpen && Keyboard.current != null && Keyboard.current.qKey.wasPressedThisFrame;
 
         // 숨어 있는 중이면 E 로 나오기만 가능
         currentHide = HidingSpot.Find(player);
         if (currentHide != null)
         {
-            targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null; targetMusic = null; targetBarricade = null;
+            targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null; targetMusic = null; targetBarricade = null; targetMemory = null;
             if (ePressed && !currentHide.Busy) currentHide.Exit();
             UpdatePrompt();
             return;
         }
 
-        if (player != null && !player.enabled) { targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null; targetMusic = null; targetBarricade = null; UpdatePrompt(); return; }   // 컷신 중
+        if (player != null && !player.enabled) { targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null; targetMusic = null; targetBarricade = null; targetMemory = null; UpdatePrompt(); return; }   // 컷신 중
 
         // 바라보는 문 / 숨는 곳 찾기 (3인칭이면 카메라가 뒤에 있으니 머리까지 거리만큼 더 멀리 봄, 내 몸은 무시)
-        targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null; targetMusic = null; targetBarricade = null;
+        targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null; targetMusic = null; targetBarricade = null; targetMemory = null;
         float extra = player != null && player.cameraRoot != null
             ? Vector3.Distance(transform.position, player.cameraRoot.position) : 0f;
         var hits = Physics.RaycastAll(transform.position, transform.forward, reachDistance + extra,
@@ -101,6 +103,8 @@ public class DoorInteractor : MonoBehaviour
         {
             if (targetItem != null || musicFound) break;
             if (player != null && h.collider.transform.IsChildOf(player.transform)) continue;
+            var memory = h.collider.GetComponentInParent<OpeningMemory>();
+            if (memory != null && memory.Available) { targetMemory = memory; break; }
             var bar = h.collider.GetComponentInParent<Barricade>();
             if (bar != null) { if (!bar.IsBroken && !bar.Busy) targetBarricade = bar; break; }
             var music = h.collider.GetComponentInParent<MusicBox>();
@@ -119,7 +123,7 @@ public class DoorInteractor : MonoBehaviour
         }
 
         // 오르골은 작아서 조준점이 살짝 빗나가면(책상 윗면 등) 안 잡힘 → 아무것도 못 찾았으면 굵은 시선으로 한 번 더
-        if (targetMusic == null && !musicFound && targetItem == null && targetDoor == null && targetSpot == null && targetDrawer == null && targetBarricade == null)
+        if (targetMemory == null && targetMusic == null && !musicFound && targetItem == null && targetDoor == null && targetSpot == null && targetDrawer == null && targetBarricade == null)
         {
             float best = float.MaxValue;
             float musicReach = Mathf.Max(reachDistance, musicReachDistance) + extra;
@@ -141,12 +145,13 @@ public class DoorInteractor : MonoBehaviour
             }
         }
 
-        if (PauseMenu.IsPaused) { targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null; targetMusic = null; targetBarricade = null; }
-        if (Inventory.IsOpen) { targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null; targetMusic = null; targetBarricade = null; }
+        if (PauseMenu.IsPaused) { targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null; targetMusic = null; targetBarricade = null; targetMemory = null; }
+        if (Inventory.IsOpen) { targetDoor = null; targetSpot = null; targetDrawer = null; targetItem = null; targetMusic = null; targetBarricade = null; targetMemory = null; }
         if (qPressed && targetItem != null) targetItem.PickUp();   // 아이템 줍기는 Q
         if (ePressed)
         {
-            if (targetItem != null) { }
+            if (targetMemory != null) targetMemory.Play();
+            else if (targetItem != null) { }
             else if (targetBarricade != null) targetBarricade.TryHit();
             else if (targetMusic != null) targetMusic.Play();
             else if (targetDrawer != null) targetDrawer.Toggle();
@@ -161,7 +166,7 @@ public class DoorInteractor : MonoBehaviour
     {
         ItemOutline.Show(targetItem);   // 보고 있는 아이템 테두리 빛나기
         if (promptGroup == null) return;
-        bool show = targetDoor != null || targetSpot != null || targetDrawer != null || targetItem != null || targetMusic != null || targetBarricade != null || (currentHide != null && !currentHide.Busy);
+        bool show = targetDoor != null || targetSpot != null || targetDrawer != null || targetItem != null || targetMusic != null || targetBarricade != null || targetMemory != null || (currentHide != null && !currentHide.Busy);
         if (currentHide != null)
         {
             if (!show) { promptGroup.alpha = 0f; return; }   // 들어가고 나오는 중엔 안내 숨김
@@ -173,7 +178,8 @@ public class DoorInteractor : MonoBehaviour
         {
             Vector3 world;
             if (keyImage != null) keyImage.texture = targetItem != null ? keyQ : keyE;
-            if (targetItem != null) { promptLabel.text = Loc.Korean ? Loc.T(targetItem.displayName) + " " + Loc.T(takeText) : takeText + " " + targetItem.displayName; world = targetItem.PromptPosition; }   // 한국어: "접시 줍기"
+            if (targetMemory != null) { promptLabel.text = Loc.T(OpeningMemory.LookLabel); world = targetMemory.PromptPosition; }
+            else if (targetItem != null) { promptLabel.text = Loc.Korean ? Loc.T(targetItem.displayName) + " " + Loc.T(takeText) : takeText + " " + targetItem.displayName; world = targetItem.PromptPosition; }   // 한국어: "접시 줍기"
             else if (targetBarricade != null)
             {
                 var sel = Inventory.Instance != null ? Inventory.Instance.SelectedItem : null;

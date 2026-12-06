@@ -237,7 +237,7 @@ public class HidingSpot : MonoBehaviour
         SetBodyRenderers(p, false);
         camLocal = p.cameraRoot != null ? p.transform.InverseTransformPoint(p.cameraRoot.position) : Vector3.up * 1.5f;
         ResetCameraOffset(p);
-        if (GrandmaAI.Instance != null) GrandmaAI.Instance.OnPlayerHid(this);
+        if (GrandmaAI.Instance != null && !DevConsole.IgnoreMe) GrandmaAI.Instance.OnPlayerHid(this);
 
         float eye = camLocal.y;
         Vector3 front = SearchPosition;

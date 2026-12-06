@@ -51,7 +51,7 @@ public class ItemPickup : MonoBehaviour
         var inv = Inventory.EnsureExists();
         if (!inv.Add(new Inventory.Item { id = itemId, displayName = displayName, icon = icon, description = description, count = Mathf.Max(1, count) })) return;
         HeldItem.RegisterTemplate(itemId, gameObject);   // 손에 들 때 쓸 모양 복사
-        if (alertsGrandma && GrandmaAI.Instance != null) GrandmaAI.Instance.Alert(transform.position);
+        if (alertsGrandma && !DevConsole.IgnoreMe && GrandmaAI.Instance != null) GrandmaAI.Instance.Alert(transform.position);
         WorldSync.ItemTaken(this);   // 멀티: 상대 화면에서도 사라짐
         Destroy(gameObject);
     }
