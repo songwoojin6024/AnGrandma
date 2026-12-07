@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// 1층 거울. [E] 를 누르면 속마음이 한 줄씩 나온다. 다 나오면 안내가 사라진다.
-/// Mirror_1F_4, Mirror_1F_3, Mirror_1F_1 에 서로 다른 문장을 붙인다.
+/// Mirror_1F_4, Mirror_1F_3, Mirror_1F_2, Mirror_1F_1 에 서로 다른 문장을 붙인다.
 /// </summary>
 public class OpeningMemory : MonoBehaviour
 {
@@ -12,6 +12,8 @@ public class OpeningMemory : MonoBehaviour
     public const string LineFind = "I think I was supposed to find something..";
     public const string LineCane = "Right.. it was that cane coming into the house";
     public const string LineStrange = "That's what made Grandma strange..";
+    public const string LineControlled = "I'm being controlled..";
+    public const string LineChair = "I have to wait until Grandma goes back to her chair..";
     public const string LineEscape = "I have to escape this house with the cane..";
     public const string LookLabel = "Look";
 
@@ -38,6 +40,7 @@ public class OpeningMemory : MonoBehaviour
     {
         Attach("Mirror_1F_4", new[] { LineWhere, LineForget, LineFind });
         Attach("Mirror_1F_3", new[] { LineCane, LineStrange });
+        Attach("Mirror_1F_2", new[] { LineControlled, LineChair });
         Attach("Mirror_1F_1", new[] { LineEscape });
     }
 

@@ -163,6 +163,8 @@ public static class Loc
         { "I think I was supposed to find something..", "뭔가를 찾아야 했던 것 같은데.." },
         { "Right.. it was that cane coming into the house", "그래.. 그 지팡이가 집에 들어온게" },
         { "That's what made Grandma strange..", "그게 할머니를 이상하게 만들었어.." },
+        { "I'm being controlled..", "조종당하고 있는거야.." },
+        { "I have to wait until Grandma goes back to her chair..", "할머니가 의자에 돌아갈때를 노려야해.." },
         { "I have to escape this house with the cane..", "지팡이를 가지고 이 집을 탈출해야겠어.." },
 
         // 상호작용 안내 ([E] 옆 글자)
