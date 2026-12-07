@@ -733,18 +733,26 @@ public class GameSetup : MonoBehaviour
 
     void MakeCane(Vector3 surface, Vector3 along, bool real)
     {
+        var root = MakeCaneObject(real);
+        if (root == null) return;
+        root.transform.rotation = Quaternion.FromToRotation(Vector3.right, along);
+        Bounds b = BoundsOf(root);
+        root.transform.position += surface - new Vector3(b.center.x, b.min.y, b.center.z) + Vector3.up * 0.01f;
+    }
+
+    // 긴 축을 오른쪽(+X)으로 눕힌 지팡이. 테스트 콘솔에서 바로 줄 때도 씀
+    GameObject MakeCaneObject(bool real)
+    {
+        if (caneModel == null) return null;
         var root = new GameObject(real ? "Cane_Real" : "Cane_Fake");
         var model = Instantiate(caneModel, root.transform);
         model.transform.localPosition = Vector3.zero;
-        // 눕히기: 가장 긴 축이 along 방향이 되도록
         Bounds b = BoundsOf(model);
         Vector3 longAxis = b.size.y >= b.size.x && b.size.y >= b.size.z ? Vector3.up : b.size.x >= b.size.z ? Vector3.right : Vector3.forward;
-        model.transform.rotation = Quaternion.FromToRotation(longAxis, along) * model.transform.rotation;
+        model.transform.rotation = Quaternion.FromToRotation(longAxis, Vector3.right) * model.transform.rotation;
         b = BoundsOf(model);
         float len = Mathf.Max(b.size.x, b.size.y, b.size.z);
         model.transform.localScale *= caneLength / Mathf.Max(0.01f, len);
-        b = BoundsOf(model);
-        root.transform.position += surface - new Vector3(b.center.x, b.min.y, b.center.z) + Vector3.up * 0.01f;
         b = BoundsOf(model);
         var col = root.AddComponent<BoxCollider>();
         col.center = root.transform.InverseTransformPoint(b.center);
@@ -754,6 +762,39 @@ public class GameSetup : MonoBehaviour
         pick.displayName = "Old Cane";   // 진짜/가짜는 겉으로 구분 안 됨
         pick.icon = "Icon_Cane";
         pick.alertsGrandma = true;
+        return root;
+    }
+
+    public enum GiveResult { Ok, Missing, Full, Already }
+
+    /// <summary>테스트 콘솔: 집에 있는 물건과 같은 아이템을 플레이어에게 바로 줌.</summary>
+    public GiveResult Give(string id)
+    {
+        if (id == Flashlight.ItemId && Flashlight.Owned) return GiveResult.Already;
+        if (id == BearTrap.ItemId && bearTrapPrefab != null) BearTrap.Prefab = bearTrapPrefab;
+        if (id == Flashlight.ItemId && FindFirstObjectByType<Flashlight>() == null) gameObject.AddComponent<Flashlight>();
+
+        GameObject go = id switch
+        {
+            "front_key" => MakeKeyObject(),
+            "cane_real" => MakeCaneObject(true),
+            "cane_fake" => MakeCaneObject(false),
+            "egg" => MakeEgg(),
+            "plate" => plateModel != null ? MakePlate() : null,
+            "beartrap" => bearTrapPrefab != null ? MakeBearTrapPickup() : null,
+            "hammer" => hammerModel != null ? MakeHammer() : null,
+            "flashlight" => MakeFlashlight(),
+            _ => null
+        };
+        if (go == null) return GiveResult.Missing;
+        var pick = go.GetComponent<ItemPickup>();
+        if (pick == null) { Destroy(go); return GiveResult.Missing; }
+        pick.alertsGrandma = false;
+        if (id == "cane_real") pick.displayName = "Real Cane";
+        if (id == "cane_fake") pick.displayName = "Fake Cane";
+        pick.PickUp();
+        if (go != null) { Destroy(go); return GiveResult.Full; }
+        return GiveResult.Ok;
     }
 
     // 비스듬히 기댄 지팡이 (모델의 +Z 쪽이 손잡이 → 손잡이가 위로)

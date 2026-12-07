@@ -1,3 +1,4 @@
+using System.Text;
 using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
@@ -5,8 +6,10 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
-/// 에디터 / 개발 빌드 전용 명령창. [`] 로 열고, ghost 를 치면 할머니가 나를 못 본다.
-/// 다시 ghost 를 치면 풀린다. 솔로와 방장에게는 바로 적용되고, 참가자는 방장 할머니에게 전달된다.
+/// 에디터 / 개발 빌드 전용 명령창. [`] 로 연다.
+///  - ghost : 할머니가 나를 못 본다. 한 번 더 치면 풀린다.
+///  - 1~8 또는 명령어 : 집에 쓰는 물건 / 손전등을 바로 받는다.
+///  - help : 어떤 키로 무엇을 받는지 보여 준다.
 /// </summary>
 [DefaultExecutionOrder(-400)]
 public class DevConsole : MonoBehaviour
@@ -21,6 +24,23 @@ public class DevConsole : MonoBehaviour
     /// <summary>방장 전용: 참가자를 못 봄</summary>
     public static bool IgnoreFriend { get; private set; }
 
+    struct Spawn
+    {
+        public string key, command, id, label;
+    }
+
+    static readonly Spawn[] Spawns =
+    {
+        new Spawn { key = "1", command = "key", id = "front_key", label = "Front Door Key" },
+        new Spawn { key = "2", command = "egg", id = "egg", label = "Egg" },
+        new Spawn { key = "3", command = "plate", id = "plate", label = "Plate" },
+        new Spawn { key = "4", command = "trap", id = "beartrap", label = "Bear Trap" },
+        new Spawn { key = "5", command = "hammer", id = "hammer", label = "Hammer" },
+        new Spawn { key = "6", command = "cane", id = "cane_real", label = "Real Cane" },
+        new Spawn { key = "7", command = "fake", id = "cane_fake", label = "Fake Cane" },
+        new Spawn { key = "8", command = "light", id = "flashlight", label = "Flashlight" },
+    };
+
     static DevConsole instance;
 
     string line = "";
@@ -30,6 +50,7 @@ public class DevConsole : MonoBehaviour
     Text result;
     Text badge;
     GameObject panel;
+    RectTransform panelRect;
 
     public static void EnsureExists()
     {
@@ -88,6 +109,11 @@ public class DevConsole : MonoBehaviour
     void OnChar(char c)
     {
         if (!IsOpen || c < 32 || c == '`' || c == '~') return;
+        if (line.Length == 0)
+        {
+            foreach (var s in Spawns)
+                if (c.ToString() == s.key) { Give(s); return; }
+        }
         if (line.Length >= 48) return;
         line += c;
         RefreshPrompt();
@@ -99,18 +125,46 @@ public class DevConsole : MonoBehaviour
         line = "";
         RefreshPrompt();
         if (cmd.Length == 0) return;
-        if (cmd == "help" || cmd == "?")
-        {
-            Say("ghost  —  Grandma ignores you. Type it again to turn off.");
-            return;
-        }
+        if (cmd == "help" || cmd == "?") { ShowHelp(); return; }
+        if (cmd == "flashlight") cmd = "light";
+        foreach (var s in Spawns)
+            if (cmd == s.key || cmd == s.command) { Give(s); return; }
         if (cmd == "ghost" || cmd == "ghost on" || cmd == "ghost off")
         {
             bool on = cmd == "ghost" ? !IgnoreMe : cmd.EndsWith("on");
             SetGhost(on);
             return;
         }
-        Say("Unknown command. Try: ghost");
+        Say("Unknown command. Type help.");
+    }
+
+    static string HelpLine(Spawn s)
+    {
+        // 명령어 칸을 6글자에 맞춰 Loc 표의 문장과 같게 맞춘다
+        string cmd = s.command.Length >= 6 ? s.command : s.command + new string(' ', 6 - s.command.Length);
+        return s.key + "   " + cmd + " " + s.label;
+    }
+
+    void ShowHelp()
+    {
+        var sb = new StringBuilder();
+        foreach (var s in Spawns)
+            sb.AppendLine(Loc.T(HelpLine(s)));
+        sb.Append(Loc.T("ghost  —  Grandma ignores you. Type it again to turn off."));
+        Say(sb.ToString(), true);
+    }
+
+    void Give(Spawn s)
+    {
+        var setup = FindFirstObjectByType<GameSetup>();
+        if (setup == null) { Say("That item isn't available."); return; }
+        switch (setup.Give(s.id))
+        {
+            case GameSetup.GiveResult.Ok: Say(Loc.F("Picked up: {0}", Loc.T(s.label))); break;
+            case GameSetup.GiveResult.Full: Say("My bag is full."); break;
+            case GameSetup.GiveResult.Already: Say("You already have the flashlight."); break;
+            default: Say("That item isn't available."); break;
+        }
     }
 
     void SetGhost(bool on)
@@ -125,13 +179,15 @@ public class DevConsole : MonoBehaviour
         Say(on ? "Grandma can't see you." : "Grandma can see you again.");
     }
 
-    void Say(string en)
+    void Say(string en, bool tall = false)
     {
         if (result == null) return;
-        string msg = Loc.T(en);
+        string msg = Loc.HasKey(en) ? Loc.T(en) : en;
         result.text = msg;
+        result.fontSize = tall ? 22 : 26;
         var ko = Loc.HasHangul(msg) ? Loc.KoreanFont : null;
         result.font = ko != null ? ko : prompt.font;
+        if (panelRect != null) panelRect.sizeDelta = new Vector2(0f, tall ? 318f : 96f);
     }
 
     void SetOpen(bool open)
@@ -191,16 +247,29 @@ public class DevConsole : MonoBehaviour
 
         panel = new GameObject("Panel", typeof(RectTransform), typeof(Image));
         panel.transform.SetParent(canvas.transform, false);
-        var pr = panel.GetComponent<RectTransform>();
-        pr.anchorMin = new Vector2(0f, 0f); pr.anchorMax = new Vector2(1f, 0f);
-        pr.pivot = new Vector2(0.5f, 0f);
-        pr.sizeDelta = new Vector2(0f, 96f);
-        pr.anchoredPosition = new Vector2(0f, 18f);
+        panelRect = panel.GetComponent<RectTransform>();
+        panelRect.anchorMin = new Vector2(0f, 0f); panelRect.anchorMax = new Vector2(1f, 0f);
+        panelRect.pivot = new Vector2(0.5f, 0f);
+        panelRect.sizeDelta = new Vector2(0f, 96f);
+        panelRect.anchoredPosition = new Vector2(0f, 18f);
         panel.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.72f);
         panel.GetComponent<Image>().raycastTarget = false;
 
         result = MakeText("Result", panel.transform, font, 26, new Vector2(0f, 28f), new Color(0.78f, 0.74f, 0.66f));
+        var rr = result.rectTransform;
+        rr.anchorMin = new Vector2(0f, 0f); rr.anchorMax = new Vector2(1f, 1f);
+        rr.pivot = new Vector2(0f, 1f);
+        rr.offsetMin = new Vector2(28f, 52f);
+        rr.offsetMax = new Vector2(-28f, -10f);
+        result.alignment = TextAnchor.UpperLeft;
+        result.horizontalOverflow = HorizontalWrapMode.Wrap;
+        result.verticalOverflow = VerticalWrapMode.Overflow;
         prompt = MakeText("Prompt", panel.transform, font, 30, new Vector2(0f, -16f), new Color(0.95f, 0.9f, 0.8f));
+        var ptr = prompt.rectTransform;
+        ptr.anchorMin = new Vector2(0f, 0f); ptr.anchorMax = new Vector2(1f, 0f);
+        ptr.pivot = new Vector2(0f, 0f);
+        ptr.offsetMin = new Vector2(28f, 8f);
+        ptr.offsetMax = new Vector2(-28f, 46f);
         RefreshPrompt();
 
         var badgeGo = new GameObject("Badge", typeof(RectTransform), typeof(Text));

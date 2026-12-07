@@ -25,6 +25,10 @@ public class Drawer : MonoBehaviour
 
     void Start()
     {
+        // 좁은 상자 안은 손전등 소프트 섀도우가 통째로 덮어 안이 안 보인다. 이 메시만 그림자를 안 받게 해서 비춘 안쪽이 보이게.
+        foreach (var r in GetComponentsInChildren<Renderer>())
+            r.receiveShadows = false;
+
         Bounds mine = Bounds();
         // 가구 전체(서랍이 달린 물체) 중심 → 서랍 중심 방향 = 앞쪽
         Transform furniture = transform.parent != null ? transform.parent : transform;
